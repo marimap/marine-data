@@ -71,9 +71,7 @@ def evaluate(source: Source, profile: Profile, *, legal_opinion_ref: str | None 
         )
 
     # 2. Disputed verification blocks anything that ships.
-    ships = any(t in profile.allow_tiers for t in (Tier.PERMISSIVE, Tier.COPYLEFT)) and (
-        Tier.NONCOMMERCIAL not in profile.allow_tiers
-    )
+    ships = profile.ships
     if source.verification.disputed and ships:
         note = " ".join((source.verification.dispute_note or "").split())
         return Decision(
