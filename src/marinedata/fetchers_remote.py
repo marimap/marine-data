@@ -119,6 +119,40 @@ def _s3_endpoint(source: Source) -> tuple[str, str, str]:
     return bucket, f"{bucket}.{endpoint}", region
 
 
+def _parse_s3_xml(source_id: str, host: str, payload: bytes) -> ET.Element:
+    """Parse a server-controlled S3 listing response, refusing a DOCTYPE first.
+
+    Verified directly against this interpreter (2026-09, CPython on this sandbox) rather
+    than assumed: stdlib ``xml.etree.ElementTree`` (backed by ``pyexpat``) does NOT
+    resolve external entities — a ``SYSTEM "file://..."`` entity raises ``ParseError``
+    here, so classic XXE file-read is not live. It DOES, however, expand internal
+    general entities (``<!ENTITY a "...">`` referenced as ``&a;``) with no built-in
+    depth or size limit — a small, deliberately bounded 4-level nested-entity probe
+    (10 refs/level) expanded to exactly the predicted 10,000 characters. A "billion
+    laughs" payload (more levels, same trick) is therefore a real DoS vector for this
+    parser, not just a theoretical one.
+
+    A real S3 ``ListObjectsV2`` response is always a bare ``<?xml ...?><ListBucketResult
+    ...>`` document — AWS's REST API never publishes or expects a DTD on this endpoint.
+    So rejecting any response containing a ``<!DOCTYPE`` declaration before parsing closes
+    the entity-expansion vector entirely for this call site, using only the stdlib already
+    in use here (``fetchers_remote.py``'s own docstring: "deliberately dependency-free") —
+    a `defusedxml` swap was considered and set aside: it is not a drop-in `import` rename
+    (the project has no such dependency declared, and `pyproject.toml` is outside this
+    lane), and a payload-shape guard closes the concrete, verified vector without one.
+    """
+    if b"<!DOCTYPE" in payload.upper():
+        raise FetchError(
+            f"{source_id}: S3 listing XML from {host} declares a DOCTYPE, which a real "
+            f"ListObjectsV2 response never does — refused unparsed rather than risking "
+            f"entity-expansion (billion-laughs) on a server-controlled document."
+        )
+    try:
+        return ET.fromstring(payload)
+    except ET.ParseError as exc:
+        raise FetchError(f"{source_id}: unparseable S3 listing from {host}") from exc
+
+
 def fetch_s3(source: Source, root: Path, limit: int) -> FetchResult:
     """List a bucket prefix and download up to ``limit`` objects.
 
@@ -156,10 +190,7 @@ def fetch_s3(source: Source, root: Path, limit: int) -> FetchResult:
             if access_key
             else {}
         )
-        try:
-            return ET.fromstring(_get(f"https://{host}/?{query}", headers=headers))
-        except ET.ParseError as exc:
-            raise FetchError(f"{source.id}: unparseable S3 listing from {host}") from exc
+        return _parse_s3_xml(source.id, host, _get(f"https://{host}/?{query}", headers=headers))
 
     def _contents(tree: ET.Element) -> list[tuple[str, int]]:
         return [
