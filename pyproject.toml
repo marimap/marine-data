@@ -3,7 +3,7 @@ name = "marinedata"
 version = "0.1.0"
 description = "Licence-aware registry and dataloaders for marine and coral-reef datasets"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Reef Support B.V." }]
 keywords = ["marine", "coral-reef", "benthic", "dataset", "licence", "croissant"]
@@ -52,3 +52,28 @@ markers = [
     "integration: hits the network; set MARINEDATA_INTEGRATION=1 to run",
 ]
 addopts = "-ra --strict-markers -m 'not integration'"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+
+# `mypy>=1.9` shipped as a declared dependency with no config and no CI step — a gate
+# that never ran. These modules fail today; carving them out (rather than positive-
+# listing the clean ones) means a *new* file is checked by default, and shrinking this
+# list is the visible measure of progress. Delete an entry once its module is clean —
+# do not add to it.
+[[tool.mypy.overrides]]
+module = [
+    "marinedata.builder",
+    "marinedata.cli",
+    "marinedata.fetch",
+    "marinedata.fetchers_remote",
+    "marinedata.integrations.pandas",
+    "marinedata.integrations.torch",
+    "marinedata.labelindex",
+    "marinedata.loaders.generic",
+    "marinedata.loaders.labelbox",
+    "marinedata.registry",
+    "marinedata.task",
+]
+ignore_errors = true
