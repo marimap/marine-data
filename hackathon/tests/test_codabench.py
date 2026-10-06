@@ -63,6 +63,7 @@ def test_score_program_t3_and_t4(tmp_path):
     assert json.loads((tmp_path / "o3" / "scores.json").read_text()) == {
         "map50": 1.0,
         "count_mae": 0.0,
+        "open_only": 1,
     }
     sel = "image_id,keep,point_id,relabel\n1,0,,\n2,1,p1,b\n"
     prog, inp = _stage_program(tmp_path / "t4", "T4",
