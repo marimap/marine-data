@@ -1,0 +1,83 @@
+# ReefSupport hackathon v0 - Codabench competition bundle (format v2). Built by make_bundle.sh.
+# UNTESTED on a live Codabench instance: import it on the organiser's account and run the sample
+# submissions in starting_kit/ through each phase before announcing it.
+version: 2
+title: ReefSupport Hackathon v0 - coral cover, fish counting, data-centric reef AI
+description: Three tracks on open reef imagery from ReefSupport marine-data v0. See the Overview page.
+image: logo.png
+registration_auto_approve: true
+docker_image: codalab/codalab-legacy:py39
+enable_detailed_results: false
+make_programs_available: false
+make_input_data_available: false
+terms: pages/terms.md
+pages:
+  - title: Overview
+    file: pages/overview.md
+  - title: Evaluation
+    file: pages/evaluation.md
+  - title: Data and rules
+    file: pages/data_rules.md
+
+tasks:
+  - index: 0
+    name: T1 Coral cover from survey photos
+    description: Classify benthic points (functional groups); % cover per image. Hidden test = unseen sites.
+    is_public: false
+    scoring_program: scoring_t1
+    reference_data: reference_t1
+  - index: 1
+    name: T3 Fish and fauna detection and counting
+    description: Detect and count fish/fauna in reef images (mAP@0.5, count MAE).
+    is_public: false
+    scoring_program: scoring_t3
+    reference_data: reference_t3
+  - index: 2
+    name: T4 Data-centric (fixed T1 model, you edit the data)
+    description: Submit selection.csv (keep/drop/relabel). The organiser trains the fixed T1 recipe on it.
+    is_public: false
+    scoring_program: scoring_t4
+    reference_data: reference_t4
+
+# Weeks: kickoff Thu 2026-10-08 (week 1 = local work on the validation split); leaderboard and
+# submissions open at the start of week 2; week 10 ends Wed 2026-12-16. Adjust dates here.
+phases:
+  - index: 0
+    name: T1 Coral cover
+    description: Upload a zip with submission_t1.csv (+ optional cover_t1.csv).
+    start: 2026-10-15
+    end: 2026-12-17
+    tasks: [0]
+    max_submissions_per_day: 5
+    max_submissions: 60
+    execution_time_limit: 600
+  - index: 1
+    name: T3 Fish and fauna detection
+    description: Upload a zip with submission_t3.csv.
+    start: 2026-10-15
+    end: 2026-12-17
+    tasks: [1]
+    max_submissions_per_day: 5
+    max_submissions: 60
+    execution_time_limit: 600
+  - index: 2
+    name: T4 Data-centric
+    description: Upload a zip with selection.csv. Validated here; final scores are produced by the organiser.
+    start: 2026-10-15
+    end: 2026-12-17
+    tasks: [2]
+    max_submissions_per_day: 2
+    max_submissions: 20
+    execution_time_limit: 300
+
+# One board; each phase fills the columns its scoring program emits.
+leaderboards:
+  - title: Results
+    key: main
+    columns:
+      - {title: "T1 macro-F1", key: macro_f1, index: 0, sorting: desc}
+      - {title: "T1 cover MAE (pp)", key: cover_mae, index: 1, sorting: asc}
+      - {title: "T3 mAP@0.5", key: map50, index: 2, sorting: desc}
+      - {title: "T3 count MAE", key: count_mae, index: 3, sorting: asc}
+      - {title: "T4 selection valid", key: valid, index: 4, sorting: desc}
+      - {title: "Open-only (adoption-eligible)", key: open_only, index: 5, sorting: desc}
