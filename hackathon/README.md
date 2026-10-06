@@ -27,35 +27,50 @@ Everest Analytics MSc AI/data teams, kickoff **Thu 2026-10-08**, 10 weeks.
   (`keep=0` drops it); a row with a `point_id` drops (`keep=0`) or relabels (`relabel=<class>`) that one point.
   Unlisted images and points are kept. You may only reference official training images/points: no new data.
 
-Metric details: `macro_f1` = unweighted mean of per-class F1 over classes present in the hidden test; a missing
-prediction counts as wrong. `cover_mae` = mean over images and classes of |predicted - true cover| in percentage
-points. `map50` = AP at IoU 0.5 averaged over classes with reference boxes. Hand-computed examples are in
-`tests/test_score_t1.py` and `tests/test_score_t3.py`.
+Metric details: the hidden test is annotated for **hard coral (HC) and soft coral (SC) only**, so `macro_f1` =
+unweighted mean of the F1 of HC and SC over the labelled hidden points (points labelled `-1` are ignored; predicting
+any other class on a labelled HC/SC point counts as an error). A missing prediction counts as wrong, and every test
+point must still be predicted. `cover_mae` = mean over images and over HC and SC of |predicted - true cover| in
+percentage points, cover = fraction of ALL the image's points (the `-1` ones included), so true cover is a lower bound.
+`map50` = AP at IoU 0.5 averaged over classes with reference boxes. Hand-computed examples are in
+`tests/test_score_t1.py` and `tests/test_score_t3.py`. T4 uses the T1 metric.
 
 ## Data access
 
 `<DATA_ACCESS>` *(the organiser fills this in before kickoff: download location, access/gating instructions,
 checksum file).*
 
-The public dataset ships **all** ReefSupport data as named *configs* in two repos:
+The public dataset ships ReefSupport data as named *configs* in two Hugging Face repos:
 
-* **open** (`<OPEN_REPO>`): open licences, commercial use OK, CC-BY attribution per row.
-* **nc** (`<NC_REPO>`): non-commercial sources, gated.
+* **open** (`reefsupport/marine-data`): open licences, commercial use OK, CC-BY attribution per row.
+* **nc** (`reefsupport/marine-data-nc`): non-commercial sources (e.g. MERMAID), gated: accept the terms to download.
 
-Configs: domains (`coral`, `fish`, `seagrass`, ...), groups (`reef`, `coastal`, `all`) and task cuts:
-**`coral-points` = T1**, **`fish-boxes` = T3**. T4 uses the T1 training data (`coral-points`).
-`starter/load_data.py` takes `config=` and `flavour=` (`open` = open repo only, `full` = open + nc), e.g.
+Configs: domains (`coral`, `fish`, `reef`), `all` (default) and task cuts: **`coral-points` = T1**,
+**`fish-boxes` = T3**. T4 uses the T1 training data (`coral-points`). `starter/load_data.py` takes `config=` and
+`flavour=` (`open` = open repo only, `full` = open + nc), e.g.
 `T1ImageDataset(root, "train", config="coral-points", flavour="open")`, with the baselines' `--config` and
-`--flavour` flags. Download a config to `<root>/open/<config>` (and `<root>/nc/<config>`); a config folder has:
+`--flavour` flags. Download each repo into `<root>/open` and `<root>/nc`
+(`hf download reefsupport/marine-data --repo-type dataset --local-dir <root>/open`, same for `-nc` into `<root>/nc`).
+Each config is a set of Parquet files, images embedded:
 
 ```
-shards/*.tar                 WebDataset tars, one image per <stem>.jpg|png
-metadata/*.parquet           one row per image: image_sha256, split, split_group, source_id, license, attribution, ...
-annotations/points.parquet   T1 labels (x,y in 0-1, taxon_node_id)
-annotations/boxes.parquet    T3 labels (x_min..y_max in 0-1, taxon_node_id)
-test_points.csv              T1 test inputs (no labels)
-t1_classes.json              the T1 class list - always read from this file, never hard-code it
+data/<config>/<split>-00000-of-0000N.parquet   one row per image (train / validation / test)
+  image {bytes, path}, image_sha256 (= image_id), source_id, split_group, split, license, attribution,
+  upstream_id, upstream_url, lat, lon, depth_m, meow_realm, habitat, width, height,
+  points [{x, y (0-1), label, t1_class}], boxes [{x_min, y_min, x_max, y_max (0-1), label}]
+t1_classes.json                                the T1 class list - always read from this file, never hard-code it
 ```
+
+Data notes:
+
+* **Open coral = Coralscapes** (Apache-2.0): its points are sampled from dense masks and the open crosswalk has
+  **no SC and no ALGAE points**. Soft coral for training comes from the **nc MERMAID** set (`flavour="full"`).
+* MERMAID has no site field: its `split_group` is **per image** (`mermaid-aws/stem:<id>`), so validation on it is
+  not an unseen-site proxy.
+* The hidden test scores **HC and SC only**; MIL, ALGAE, ABIOTIC and OTHER_FAUNA are in the label space but not scored.
+* Fish (T3) = **4 open sources**; `obsea-fish` is excluded.
+* The hidden T1 test images come as a separate label-free folder (`metadata.parquet`, `images/`, `test_points.csv`):
+  `T1ImageDataset(<folder>, "test", classes_path=..., config=None)` loads it.
 
 `split` is `train`, `validation` or `test`. Test images have no labels. `split_group` (site/station) never spans
 two splits, so validation scores are an honest proxy for the unseen-site test - keep it that way if you re-split.
