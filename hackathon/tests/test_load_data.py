@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 
@@ -5,22 +7,26 @@ from starter.load_data import (
     T1ImageDataset,
     T1PointDataset,
     T3DetectionDataset,
-    index_shards,
-    load_images,
+    load_package,
     norm_split,
 )
 from starter.selection import apply_selection
-from tests.synth import sha
+from tests.synth import T1_CLASSES, make_hidden_package, sha
 
 
-def test_index_and_records_cover_both_shard_naming_schemes(pkg):
+def test_records_cover_every_row_and_open_across_row_groups(pkg):
     root, truth = pkg
-    assert len(index_shards(root)) == truth["n_images"]
-    records = load_images(root)
-    assert len(records) == truth["n_images"]
+    records, points, boxes = load_package(root / "data")
+    assert len(records) == truth["n_images"] == len(points) == len(boxes)
     assert {r.split for r in records} == {"train", "validation", "test"}
-    assert records[0].open().size == (64, 64)
     assert all(r.license == "CC-BY-4.0" and r.attribution for r in records)
+    # train has 8 rows in groups of 5: rows in both groups must decode to their own image
+    train = [r for r in records if r.split == "train"]
+    assert {r.where.row_group for r in train} == {0, 1}
+    assert all(r.open().size == (64, 64) for r in train)
+    first = np.asarray(train[0].open())[8, 8]  # quadrant 0 colour depends on the image index
+    last = np.asarray(train[-1].open())[8, 8]
+    assert first.tolist() != last.tolist() or len(train) == 1
 
 
 def test_norm_split_aliases():
@@ -30,19 +36,23 @@ def test_norm_split_aliases():
 def test_t1_image_dataset_maps_taxa_to_classes_from_file(pkg):
     root, truth = pkg
     ds = T1ImageDataset(root, "train")
-    assert ds.class_names == ["hard_coral", "algae", "sand"]
+    assert ds.class_names == ["HC", "SC", "ALGAE", "ABIOTIC"]
     assert len(ds) == 8
     item = next(ds[i] for i in range(len(ds)) if ds.records[i].image_id == sha(0))
     assert item["xy"].shape == (4, 2) and item["labels"].dtype == np.int64
-    want = [ds.class_to_idx[{"T_HC1": "hard_coral", "T_HC2": "hard_coral", "T_AL": "algae",
-                             "T_SB": "sand"}[t]] for _, t in truth["points"][sha(0)]]  # fmt: skip
+    want = [ds.class_to_idx[c] for _, c in truth["points"][sha(0)]]
     assert item["labels"].tolist() == want
 
 
-def test_t1_test_split_has_points_but_no_labels(pkg):
-    ds = T1ImageDataset(pkg[0], "test")
-    assert len(ds) == 2
-    assert (ds[0]["labels"] == -1).all() and ds[0]["xy"].shape == (4, 2)
+def test_t1_hidden_test_folder_has_points_but_no_labels(tmp_path):
+    ids = make_hidden_package(tmp_path / "t1-hidden-test")
+    classes = tmp_path / "t1_classes.json"
+    classes.write_text(json.dumps(T1_CLASSES))
+    ds = T1ImageDataset(tmp_path / "t1-hidden-test", "test", classes_path=classes, config=None)
+    assert [r.image_id for r in ds.records] == ids
+    item = ds[0]
+    assert (item["labels"] == -1).all() and item["xy"].shape == (4, 2)
+    assert item["image"].size == (64, 64) and item["point_ids"] == ["0", "1", "2", "3"]
 
 
 def test_t1_point_dataset_patches(pkg):
@@ -98,3 +108,16 @@ def test_config_and_flavour_select_open_and_nc_folders(tmp_path):
         T1ImageDataset(tmp_path, "train", flavour="everything")
     with pytest.raises(FileNotFoundError):
         T1ImageDataset(tmp_path / "empty", "train")
+
+
+def test_hf_snapshot_and_bare_layouts_resolve(tmp_path):
+    from tests.synth import make_package
+
+    make_package(tmp_path / "hf")  # <x>/data/*.parquet + <x>/t1_classes.json
+    (tmp_path / "snap" / "open" / "data").mkdir(parents=True)
+    (tmp_path / "snap" / "open" / "data" / "coral-points").symlink_to(tmp_path / "hf" / "data")
+    (tmp_path / "snap" / "open" / "t1_classes.json").write_text(json.dumps(T1_CLASSES))
+    assert len(T1ImageDataset(tmp_path / "snap", "train")) == 8  # open/data/<config>/
+    assert len(T1ImageDataset(tmp_path / "hf", "train")) == 8  # bare folder holding data/
+    classes = tmp_path / "hf" / "t1_classes.json"
+    assert len(T1ImageDataset(tmp_path / "hf" / "data", "train", classes)) == 8  # data dir itself

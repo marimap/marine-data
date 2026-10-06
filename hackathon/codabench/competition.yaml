@@ -52,8 +52,8 @@ phases:
     max_submissions: 60
     execution_time_limit: 600
   - index: 1
-    name: T3 Fish and fauna detection
-    description: Upload a zip with submission_t3.csv.
+    name: T3 Fish and fauna detection (opens week 2)
+    description: Upload a zip with submission_t3.csv. Opens in week 2, when the hidden test set is announced.
     start: 2026-10-15
     end: 2026-12-17
     tasks: [1]

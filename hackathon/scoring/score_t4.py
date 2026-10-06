@@ -2,7 +2,8 @@
 
 Teams do not run the scorer. The organiser trains ``starter/t4_train_fixed.py`` once per team on
 the team's selection, predicts the hidden T1 test points (same ``submission_t1.csv`` format), and
-runs this module: ``selection.csv`` is validated, then the predictions are scored exactly as T1.
+runs this module: ``selection.csv`` is validated, then the predictions are scored exactly as T1
+(macro-F1 and cover MAE over HC and SC points only, label -1 ignored).
 """
 
 from __future__ import annotations
@@ -13,13 +14,20 @@ import sys
 
 from .classes_io import read_class_names
 from .schemas import SubmissionError, raise_if, read_csv, validate_selection, with_meta
-from .score_t1 import score_t1
+from .score_t1 import SCORED_T1, score_t1
 
 
-def score_t4(ref_rows, pred_rows, selection_rows=None, train_image_ids=None, classes=None) -> dict:
+def score_t4(
+    ref_rows,
+    pred_rows,
+    selection_rows=None,
+    train_image_ids=None,
+    classes=None,
+    scored=SCORED_T1,
+) -> dict:
     if selection_rows is not None:
         raise_if(validate_selection(selection_rows, train_image_ids, classes))
-    return score_t1(ref_rows, pred_rows, None, classes)
+    return score_t1(ref_rows, pred_rows, None, classes, scored)
 
 
 def main(argv: list[str] | None = None) -> int:

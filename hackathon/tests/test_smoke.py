@@ -55,8 +55,8 @@ def test_t1_baseline_smoke(pkg, tmp_path):
         }
         for r in sub
     ]
-    assert score_t1(ref, sub, cover, names)["macro_f1"] == 1.0
-    _write(tmp_path / "ref.csv", ref)
+    assert score_t1(ref, sub, cover, names, scored=None)["macro_f1"] == 1.0
+    _write(tmp_path / "ref.csv", [{**r, "label": "HC"} for r in ref])  # HC is a scored class
     args = [
         "--reference",
         str(tmp_path / "ref.csv"),
@@ -107,7 +107,7 @@ def test_t4_fixed_smoke_with_selection(pkg, tmp_path):
     train_ids = [i for i, _ in list(truth["points"].items())[:8]]
     selection = [
         {"image_id": train_ids[0], "keep": "0", "point_id": "", "relabel": ""},
-        {"image_id": train_ids[1], "keep": "1", "point_id": "0", "relabel": "sand"},
+        {"image_id": train_ids[1], "keep": "1", "point_id": "0", "relabel": "ABIOTIC"},
     ]
     _write(tmp_path / "selection.csv", selection)
     try:
@@ -120,9 +120,9 @@ def test_t4_fixed_smoke_with_selection(pkg, tmp_path):
     preds = tmp_path / "out" / "submission_t1.csv"
     assert len(read_csv(preds)) == 8
     # organiser side: validate the selection and score predictions as T1
-    test_pts = read_csv(root / "test_points.csv")
     ref = [
-        {**{k: r[k] for k in ("image_id", "point_id", "x", "y")}, "label": "sand"} for r in test_pts
+        {"image_id": r["image_id"], "point_id": r["point_id"], "x": "0", "y": "0", "label": "HC"}
+        for r in read_csv(preds)
     ]
     _write(tmp_path / "ref.csv", ref)
     ids = tmp_path / "ids.txt"

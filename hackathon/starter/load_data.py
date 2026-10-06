@@ -1,30 +1,40 @@
-"""Load the hackathon package (WebDataset shards + metadata/annotation parquet) as torch Datasets.
+"""Load the hackathon data (Parquet tables with embedded images) as torch Datasets.
 
-Package layout. A dataset *config* (``coral-points`` = T1, ``fish-boxes`` = T3, ``seagrass``, ...) lives
-in a *flavour* folder: ``<root>/open/<config>`` (open licences, commercial use OK) and ``<root>/nc/<config>``
-(non-commercial, gated). ``flavour="open"`` reads open only; ``flavour="full"`` reads open + nc. A bare
-``<root>`` that holds ``shards/`` itself also works. Inside one config folder::
+Layout. A dataset *config* (``coral-points`` = T1, ``fish-boxes`` = T3, ...) is a folder of Parquet
+files ``<split>-<n>-of-<m>.parquet``. The open repo (``reefsupport/marine-data``) and the gated
+non-commercial repo (``reefsupport/marine-data-nc``) are laid out the same way. Put them side by
+side under one root and the loader finds either arrangement::
 
-    shards/*.tar                 WebDataset tars: <stem>.jpg|png (+ <stem>.json sidecar, unused)
-    metadata/*.parquet           v2 sample schema; used: image_sha256, image_member, sample_id,
-                                 split, split_group, source_id, license, attribution, width, height
-    annotations/points.parquet   T1 labels: image_sha256, x, y (0-1), taxon_node_id (or t1_class)
-    annotations/boxes.parquet    T3 labels: image_sha256, x_min..y_max (0-1), taxon_node_id
-    test_points.csv              T1 test inputs, no labels: image_id,point_id,x,y  (x,y in 0-1)
-    t1_classes.json              the T1 class list (read at run time, never hard-coded)
-    t3_classes.json              optional; else the T3 classes are the labels seen in train boxes
+    <root>/open/<config>/data/*.parquet      <root>/nc/<config>/data/*.parquet     (organiser build)
+    <root>/open/data/<config>/*.parquet      <root>/nc/data/<config>/*.parquet     (hf download)
+    <root>/<config>/data/*.parquet   or   <root>/data/<config>/*.parquet           (open repo only)
+    <root>                                   (a folder that holds the parquet files itself)
 
-``image_id`` is the image's sha256. Splits are ``train``, ``validation`` (alias ``val``), ``test``.
-``ImageRecord.repo`` says which flavour folder a row came from (``open`` / ``nc``); ``license`` is per row.
+``flavour="open"`` reads open only; ``flavour="full"`` reads open + nc (non-commercial, gated).
+Columns used: ``image`` (struct bytes/path), ``image_sha256`` (= ``image_id``), ``split``,
+``split_group``, ``source_id``, ``license``, ``attribution``, ``points`` (list of x, y in 0-1,
+``label``, ``t1_class``) and ``boxes`` (list of x_min..y_max in 0-1, ``label``). Next to the files
+(or one/two levels up) sits ``t1_classes.json``; it is read at run time, never hard-coded.
+
+The hidden T1 test set is a different, label-free package: ``<dir>/metadata.parquet`` (image_id,
+file_name, split, licence, attribution), ``<dir>/images/<file_name>`` and ``<dir>/test_points.csv``
+(``image_id,point_id,x,y`` with x, y in 0-1). Point ``root`` at that folder and use ``split="test"``.
+
+Splits are ``train``, ``validation`` (alias ``val``), ``test``. ``ImageRecord.repo`` says which
+flavour a row came from (``open`` / ``nc``); ``license`` is per row. The images in a Parquet file
+are read one row group (about 35 images) at a time and the last two groups are cached, so walk the
+dataset in order (or in blocks) rather than fully shuffled.
 """
 
 from __future__ import annotations
 
 import csv
-import tarfile
+import io
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -36,11 +46,11 @@ from scoring.classes_io import read_class_spec
 
 from .selection import apply_selection
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 SPLIT_ALIASES = {"val": "validation", "valid": "validation", "dev": "validation"}
-METADATA_COLUMNS = (
-    "image_sha256", "image_member", "sample_id", "split", "split_group",
-    "source_id", "license", "attribution", "width", "height",
+FLAVOUR_REPOS = {"open": ("open",), "full": ("open", "nc")}
+META_COLUMNS = (
+    "image_sha256", "image_id", "split", "split_group", "source_id", "license", "licence",
+    "attribution", "file_name",
 )  # fmt: skip
 
 
@@ -50,10 +60,12 @@ def norm_split(name: str | None) -> str:
 
 
 @dataclass(frozen=True)
-class Member:
-    tar: Path
-    offset: int
-    size: int
+class Where:
+    """Where an image's bytes live: a Parquet row (``row_group`` >= 0) or a loose file."""
+
+    path: Path
+    row_group: int = -1
+    row: int = 0
 
 
 @dataclass(frozen=True)
@@ -64,132 +76,109 @@ class ImageRecord:
     split_group: str
     license: str
     attribution: str
-    member: Member
+    where: Where
     repo: str = ""
 
     def open(self) -> Image.Image:
-        with open(self.member.tar, "rb") as fh:
-            fh.seek(self.member.offset)
-            data = fh.read(self.member.size)
-        import io
-
+        w = self.where
+        if w.row_group < 0:
+            return Image.open(w.path).convert("RGB")
+        data = _image_bytes(str(w.path), w.row_group).field("bytes")[w.row].as_py()
         return Image.open(io.BytesIO(data)).convert("RGB")
 
 
-def index_shards(root: str | Path) -> dict[str, Member]:
-    """Map tar-member stem -> byte range. Reads tar headers only."""
-    out: dict[str, Member] = {}
-    for tar_path in sorted((Path(root) / "shards").glob("*.tar")):
-        with tarfile.open(tar_path) as tf:
-            for m in tf:
-                name = PurePosixPath(m.name).name
-                if not m.isfile() or ".mask." in name:
-                    continue
-                stem, dot, ext = name.partition(".")
-                if dot and f".{ext.lower()}" in IMAGE_EXTS:
-                    out[stem] = Member(tar_path, m.offset_data, m.size)
-    return out
+@lru_cache(maxsize=2)
+def _image_bytes(path: str, row_group: int):
+    return (
+        pq.ParquetFile(path)
+        .read_row_group(row_group, columns=["image"])
+        .column("image")
+        .combine_chunks()
+    )
 
 
-def load_images(root: str | Path, repo: str = "") -> list[ImageRecord]:
-    """One record per metadata row whose image bytes are present in a shard."""
-    root = Path(root)
-    members = index_shards(root)
-    records: list[ImageRecord] = []
-    for path in sorted((root / "metadata").glob("*.parquet")):
-        schema_names = set(pq.read_schema(path).names)
-        cols = [c for c in METADATA_COLUMNS if c in schema_names]
-        for row in pq.read_table(path, columns=cols).to_pylist():
-            member_stem = (
-                PurePosixPath(row["image_member"]).name.partition(".")[0]
-                if row.get("image_member")
-                else None
-            )
-            sample_stem = (row.get("sample_id") or "").split("/")[-1] or None
-            sha = row.get("image_sha256")
-            member = next(
-                (members[k] for k in (member_stem, sha, sample_stem) if k and k in members), None
-            )
-            image_id = sha or member_stem or sample_stem
-            if member is None or not image_id:
-                continue
-            records.append(
-                ImageRecord(
-                    image_id=image_id,
-                    split=norm_split(row.get("split")),
-                    source_id=row.get("source_id") or "",
-                    split_group=row.get("split_group") or "",
-                    license=row.get("license") or "",
-                    attribution=row.get("attribution") or "",
-                    member=member,
-                    repo=repo,
-                )
-            )
-    if not records:
-        raise FileNotFoundError(f"{root}: no metadata rows matched an image in shards/*.tar")
-    return records
+def _points_of(row: dict) -> list[tuple]:
+    return [
+        (str(j), float(p["x"]), float(p["y"]), p.get("t1_class") or None)
+        for j, p in enumerate(row.get("points") or [])
+    ]
 
 
-def _read_table(path: Path, wanted: tuple[str, ...]) -> list[dict]:
-    names = set(pq.read_schema(path).names)
-    return pq.read_table(path, columns=[c for c in wanted if c in names]).to_pylist()
+def _boxes_of(row: dict) -> list[tuple]:
+    return [
+        (b["label"], float(b["x_min"]), float(b["y_min"]), float(b["x_max"]), float(b["y_max"]))
+        for b in (row.get("boxes") or [])
+    ]
 
 
-def _image_key(row: dict) -> str:
-    return row.get("image_sha256") or row.get("image_id") or ""
+def _record(row: dict, where: Where, repo: str) -> ImageRecord | None:
+    image_id = row.get("image_sha256") or row.get("image_id")
+    if not image_id:
+        return None
+    return ImageRecord(
+        image_id=image_id,
+        split=norm_split(row.get("split")),
+        source_id=row.get("source_id") or "",
+        split_group=row.get("split_group") or "",
+        license=row.get("license") or row.get("licence") or "",
+        attribution=row.get("attribution") or "",
+        where=where,
+        repo=repo,
+    )
 
 
-def read_points(root: str | Path, taxon_to_class: dict[str, str]) -> dict[str, list[tuple]]:
-    """image_id -> [(point_id, x, y, class_name|None)]; annotations first, then test_points.csv."""
-    root = Path(root)
-    out: dict[str, list[tuple]] = defaultdict(list)
-    path = root / "annotations" / "points.parquet"
-    if path.exists():
-        cols = (
-            "image_sha256",
-            "image_id",
-            "point_id",
-            "ann_id",
-            "x",
-            "y",
-            "taxon_node_id",
-            "t1_class",
+def _load_folder_package(root: Path, repo: str):
+    """The label-free hidden-test package: metadata.parquet + images/ + test_points.csv."""
+    records, points = [], defaultdict(list)
+    for row in pq.read_table(root / "metadata.parquet").to_pylist():
+        rec = _record(
+            {"split": "test", **row, "image_sha256": None},
+            Where(root / "images" / row["file_name"]),
+            repo,
         )
-        for i, r in enumerate(_read_table(path, cols)):
-            label = r.get("t1_class") or taxon_to_class.get(str(r.get("taxon_node_id")))
-            pid = str(r.get("point_id") or r.get("ann_id") or i)
-            out[_image_key(r)].append((pid, float(r["x"]), float(r["y"]), label))
+        if rec:
+            records.append(rec)
     test_csv = root / "test_points.csv"
     if test_csv.exists():
         with open(test_csv, newline="", encoding="utf-8-sig") as fh:
             for r in csv.DictReader(fh):
-                out[r["image_id"]].append((r["point_id"], float(r["x"]), float(r["y"]), None))
-    return dict(out)
+                points[r["image_id"]].append((r["point_id"], float(r["x"]), float(r["y"]), None))
+    return records, dict(points), {}
 
 
-def read_boxes(
-    root: str | Path, taxon_to_class: dict[str, str] | None = None
-) -> dict[str, list[tuple]]:
-    """image_id -> [(label, x0, y0, x1, y1)] with coordinates normalised to 0-1."""
-    path = Path(root) / "annotations" / "boxes.parquet"
-    out: dict[str, list[tuple]] = defaultdict(list)
-    if not path.exists():
-        return {}
-    cols = (
-        "image_sha256",
-        "image_id",
-        "x_min",
-        "y_min",
-        "x_max",
-        "y_max",
-        "taxon_node_id",
-        "t3_class",
-    )
-    for r in _read_table(path, cols):
-        label = r.get("t3_class") or str(r.get("taxon_node_id"))
-        label = (taxon_to_class or {}).get(label, label)
-        out[_image_key(r)].append((label, r["x_min"], r["y_min"], r["x_max"], r["y_max"]))
-    return dict(out)
+def load_package(folder: str | Path, repo: str = ""):
+    """``(records, points, boxes)`` of one folder of Parquet files (or a hidden-test folder).
+
+    ``points``: image_id -> [(point_id, x, y, t1_class|None)]; ``boxes``: image_id ->
+    [(label, x0, y0, x1, y1)]. Only metadata and annotations are read here, never the pixels.
+    """
+    folder = Path(folder)
+    if (folder / "metadata.parquet").exists() and (folder / "images").is_dir():
+        return _load_folder_package(folder, repo)
+    files = sorted(folder.glob("*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"{folder}: no *.parquet files")
+    records: list[ImageRecord] = []
+    points: dict[str, list] = {}
+    boxes: dict[str, list] = {}
+    for path in files:
+        pf = pq.ParquetFile(path)
+        names = set(pf.schema_arrow.names)
+        cols = [c for c in (*META_COLUMNS, "points", "boxes") if c in names]
+        starts = np.cumsum(
+            [0, *(pf.metadata.row_group(i).num_rows for i in range(pf.num_row_groups))]
+        )
+        for i, row in enumerate(pf.read(columns=cols).to_pylist()):
+            rg = int(np.searchsorted(starts, i, side="right") - 1)
+            rec = _record(row, Where(path, rg, i - int(starts[rg])), repo)
+            if rec is None:
+                continue
+            records.append(rec)
+            if row.get("points"):
+                points[rec.image_id] = _points_of(row)
+            if row.get("boxes"):
+                boxes[rec.image_id] = _boxes_of(row)
+    return records, points, boxes
 
 
 def crop_patch(img: Image.Image, x: float, y: float, size: int, out_size: int | None = None):
@@ -207,19 +196,27 @@ def to_tensor(img: Image.Image) -> torch.Tensor:
 def resolve_package(
     root: str | Path, config: str | None, flavour: str = "open"
 ) -> list[tuple[str, Path]]:
-    """Config folders to read, as ``(repo, dir)``: ``open`` (flavour open) or ``open`` + ``nc`` (full)."""
+    """Folders to read, as ``(repo, dir)``: ``open`` (flavour open) or ``open`` + ``nc`` (full)."""
     root = Path(root)
-    if flavour not in ("open", "full"):
+    if flavour not in FLAVOUR_REPOS:
         raise ValueError(f"flavour must be 'open' or 'full', got {flavour!r}")
-    repos = ("open",) if flavour == "open" else ("open", "nc")
-    found = [(r, root / r / config) for r in repos if config and (root / r / config).is_dir()]
+
+    def has_data(d: Path) -> bool:
+        return d.is_dir() and (any(d.glob("*.parquet")) or (d / "metadata.parquet").exists())
+
+    def find(base: Path) -> Path | None:
+        cands = [base / config / "data", base / "data" / config] if config else []
+        cands += [base / "data", base]
+        return next((c for c in cands if has_data(c)), None)
+
+    found = [(r, d) for r in FLAVOUR_REPOS[flavour] if (d := find(root / r)) is not None]
+    if flavour == "full" and len(found) == 1:
+        warnings.warn(f"{root}: flavour='full' but only {found[0][0]!r} was found", stacklevel=3)
     if found:
         return found
-    if config and (root / config).is_dir():
-        return [("", root / config)]
-    if (root / "shards").is_dir() or (root / "metadata").is_dir():
-        return [("", root)]  # a bare package folder
-    raise FileNotFoundError(f"{root}: no package for config={config!r} flavour={flavour!r}")
+    if (d := find(root)) is not None:
+        return [("", d)]
+    raise FileNotFoundError(f"{root}: no data for config={config!r} flavour={flavour!r}")
 
 
 def _merge(parts: list[dict[str, list]]) -> dict[str, list]:
@@ -233,9 +230,10 @@ def _merge(parts: list[dict[str, list]]) -> dict[str, list]:
 def _find_classes(root: Path, dirs: list[Path], name: str, given) -> Path | None:
     if given:
         return Path(given)
-    for d in [*dirs, root]:
-        if (d / name).exists():
-            return d / name
+    near = [p for d in dirs for p in (d, d.parent, d.parent.parent)]
+    for folder in [*near, root]:
+        if (folder / name).exists():
+            return folder / name
     return None
 
 
@@ -245,7 +243,10 @@ class _Base(Dataset):
         self.split = norm_split(split)
         self.package = resolve_package(self.root, config, flavour)
         self.dirs = [d for _, d in self.package]
-        self.all_records = [r for repo, d in self.package for r in load_images(d, repo)]
+        loaded = [load_package(d, repo) for repo, d in self.package]
+        self.all_records = [r for recs, _, _ in loaded for r in recs]
+        self._points = _merge([p for _, p, _ in loaded])
+        self._boxes = _merge([b for _, _, b in loaded])
         self.records = [r for r in self.all_records if r.split == self.split]
         if not self.records:
             raise ValueError(f"{self.root}: no images in split {self.split!r}")
@@ -269,9 +270,9 @@ class T1ImageDataset(_Base):
         path = _find_classes(self.root, self.dirs, "t1_classes.json", classes_path)
         if path is None:
             raise FileNotFoundError("t1_classes.json not found; pass the class file path")
-        self.class_names, taxon_to_class = read_class_spec(path)
+        self.class_names, _ = read_class_spec(path)
         self.class_to_idx = {c: i for i, c in enumerate(self.class_names)}
-        points = _merge([read_points(d, taxon_to_class) for d in self.dirs])
+        points = self._points
         if selection is not None and self.split != "test":
             points = apply_selection(points, selection)
         self.points = points
@@ -329,9 +330,11 @@ class T3DetectionDataset(_Base):
         path = _find_classes(self.root, self.dirs, "t3_classes.json", classes_path)
         if path is not None and path.exists():
             self.class_names, t2c = read_class_spec(path)
-            self.boxes = _merge([read_boxes(d, t2c) for d in self.dirs])
+            self.boxes = {
+                k: [(t2c.get(b[0], b[0]), *b[1:]) for b in v] for k, v in self._boxes.items()
+            }
         else:
-            self.boxes = _merge([read_boxes(d) for d in self.dirs])
+            self.boxes = self._boxes
             train_ids = {r.image_id for r in self.all_records if r.split == "train"}
             self.class_names = sorted(
                 {b[0] for img, bs in self.boxes.items() if img in train_ids for b in bs}

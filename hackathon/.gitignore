@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 *.pyc
 runs/
+
+# hidden-test reference labels: copied in by codabench/make_bundle.sh at bundle time, never committed
+codabench/reference_t1/
+codabench/reference_t4/
