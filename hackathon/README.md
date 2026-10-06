@@ -57,7 +57,7 @@ Each config is a set of Parquet files, images embedded:
 data/<config>/<split>-00000-of-0000N.parquet   one row per image (train / validation / test)
   image {bytes, path}, image_sha256 (= image_id), source_id, split_group, split, license, attribution,
   upstream_id, upstream_url, lat, lon, depth_m, meow_realm, habitat, width, height,
-  points [{x, y (0-1), label, t1_class}], boxes [{x_min, y_min, x_max, y_max (0-1), label}]
+  points [{x, y (0-1), label, t1_class}], boxes [{x_min, y_min, x_max, y_max (normalised 0-1 corners, xyxy, origin top-left), label}]
 t1_classes.json                                the T1 class list - always read from this file, never hard-code it
 ```
 

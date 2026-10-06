@@ -13,7 +13,7 @@ side under one root and the loader finds either arrangement::
 ``flavour="open"`` reads open only; ``flavour="full"`` reads open + nc (non-commercial, gated).
 Columns used: ``image`` (struct bytes/path), ``image_sha256`` (= ``image_id``), ``split``,
 ``split_group``, ``source_id``, ``license``, ``attribution``, ``points`` (list of x, y in 0-1,
-``label``, ``t1_class``) and ``boxes`` (list of x_min..y_max in 0-1, ``label``). Next to the files
+``label``, ``t1_class``) and ``boxes`` (list of ``x_min, y_min, x_max, y_max`` = normalised 0-1 corners (xyxy, origin top-left; multiply by image width/height for pixels), ``label``). Next to the files
 (or one/two levels up) sits ``t1_classes.json``; it is read at run time, never hard-coded.
 
 The hidden T1 test set is a different, label-free package: ``<dir>/metadata.parquet`` (image_id,

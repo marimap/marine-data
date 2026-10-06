@@ -89,6 +89,22 @@ def test_t3_baseline_smoke(pkg, tmp_path):
         ) == 0  # fmt: skip
 
 
+def test_t3_max_images_also_caps_the_prediction_split(pkg, tmp_path, monkeypatch):
+    root, _ = pkg
+    seen = []
+
+    def spy(model, ds, class_names, device, batch=4):
+        seen.append(len(ds))
+        return []
+
+    monkeypatch.setattr(baseline_t3, "detect", spy)
+    baseline_t3.run_t3(
+        root, None, tmp_path, "fasterrcnn", "none", epochs=0, batch=2, lr=0.005,
+        min_size=SIZE, max_size=SIZE, device=DEVICE, max_images=1,
+    )  # fmt: skip
+    assert seen == [1, 1]  # validation scoring and test-split prediction, one image each
+
+
 def test_t3_retinanet_builds():
     model = baseline_t3.build_model("retinanet", 2, "none", SIZE, SIZE)
     assert model.head.classification_head.num_classes == 3

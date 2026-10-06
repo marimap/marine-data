@@ -153,6 +153,8 @@ def run_t3(
         val = None
     try:
         target = T3DetectionDataset(root, predict_split, classes_path, False, config, flavour)
+        if max_images:
+            target.records = target.records[:max_images]
     except ValueError:
         target = val
     if target is not None:
