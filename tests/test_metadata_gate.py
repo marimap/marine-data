@@ -105,3 +105,26 @@ def test_cli_gate_over_resolver_output(tmp_path, capsys):
     metadata = json.loads(gates.read_text())["metadata"]
     assert metadata["passed"] is False
     assert any(f.startswith("seaview-survey-imagery: geo coverage") for f in metadata["failures"])
+
+
+def _check(tmp_path, rates, n=100):
+    reg = SimpleNamespace(source=lambda sid: _src())
+    return check_source(_cov(tmp_path, "s", rates, n=n), reg)
+
+
+def test_metadata_gate_fails_all_null_q(tmp_path):
+    _, failures = _check(tmp_path, {"q_blur": 0.0, "q_exposure": 1.0, "depth_m": 0.0})
+    assert failures == ["s: column 'q_blur' is 100% null"]
+
+
+def test_metadata_gate_allows_documented_nulls(tmp_path):
+    rates = {"capture_datetime": 0.0, "habitat": 0.0, "depth_zone": 0.0, "q_blur": 1.0}
+    _, failures = _check(tmp_path, rates)
+    assert failures == []
+    # geo set and MEOW set: fine; geo set but MEOW all null: fails (a gap needs a marker)
+    ok = {"lat": 1.0, "lon": 1.0, "meow_ecoregion": 1.0}
+    assert _check(tmp_path / "ok", ok)[1] == []
+    bad = {"lat": 1.0, "lon": 1.0, "meow_ecoregion": 0.0}
+    assert _check(tmp_path / "bad", bad)[1] == [
+        "s: rows have lat/lon but no MEOW and no meow_gap marker"
+    ]

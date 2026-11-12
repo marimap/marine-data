@@ -35,7 +35,9 @@
 #
 # Settings (environment). Required: MARINEDATA_REF (a full commit sha; a tag can move),
 # RELEASE_ID, FLAVOUR (open|nc). Optional: REPO_URL, LOCK_FILE, SPLIT_MAP_FILE, DATA_DEV,
-# RELEASE_BUILD_ARGS (extra `release build` flags), EXPORT_ARGS (extra hf_export flags),
+# RELEASE_BUILD_ARGS (extra `release build` flags; with --v11 it must carry
+# `--quality <quality.parquet> --meow <meow.geojson> [--metadata-dir <resolver dir>]`, else the build
+# refuses unless `--allow-null-quality`), EXPORT_ARGS (extra hf_export flags),
 # CARD_ARGS (extra hf_card flags, e.g. "--v1-dir /data/v1-repo"), SECRETS_FILE,
 # SECRETS_WAIT_SECONDS, STAGES.
 # BOOTSTRAP_DRY_RUN=1 prints the stage list and what would happen to the data disk, then exits

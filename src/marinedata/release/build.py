@@ -58,6 +58,10 @@ def build_release(
     allow_unsplit: bool = False,
     privacy_review: str | Path | None = None,
     v1_dir: str | Path | None = None,
+    quality: str | Path | None = None,
+    meow: str | Path | None = None,
+    metadata_dir: str | Path | None = None,
+    allow_null_quality: bool = False,
 ) -> ReleaseResult:
     """Build every registry task against a frozen split map and write the release.
 
@@ -411,6 +415,10 @@ def build_release(
                     digest=digest,
                     privacy_withheld=review.withheld,
                     v1_config_shas=v1_config_shas,
+                    quality=quality,
+                    meow=meow,
+                    metadata_dir=metadata_dir,
+                    allow_null_quality=allow_null_quality,
                 )
                 # The tasklabels root holds no points / boxes / instances annotations of the
                 # staged trees: build them from the admitted roots into an overlay of that root
@@ -431,6 +439,7 @@ def build_release(
                 results,
                 release_root / "task_layers",
                 staged_layers=[layer_record(layer) for layer in staged_layers],
+                metadata_inputs=v11_inputs.metadata_inputs,
             )
         task_layer_configs = {config_id: result.n_images for config_id, result in results.items()}
 

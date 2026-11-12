@@ -496,6 +496,34 @@ def record_export_counts(release_json: Path, summary: dict) -> bool:
     return True
 
 
+def require_metadata_inputs(args) -> dict:
+    """The v1.0 path's check (a missing --quality); the rule lives in
+    :func:`marinedata.metadata_release.require_metadata_inputs`. Returns the summary fields."""
+    if args.no_metadata:
+        return {}
+    from .metadata_release import require_metadata_inputs as check
+
+    return check(args.quality, allow_null=args.allow_null_quality)
+
+
+def _add_metadata(layout, registry, roots, args, flavour, privacy_flags, summary_extra=None):
+    import pyarrow.parquet as pq
+
+    from .geo_meow import load_meow_polygons
+    from .metadata_release import add_metadata_config
+
+    quality = pq.read_table(args.quality).to_pylist() if args.quality else []
+    polygons = load_meow_polygons(args.meow) if args.meow else ()
+    if summary_extra is not None:
+        summary_extra["metadata_meow"] = str(args.meow) if args.meow else "none"
+    return add_metadata_config(
+        layout, registry, roots, flavour=flavour,
+        quality_by_sha={r["image_sha256"]: r for r in quality},
+        meow_polygons=polygons,
+        privacy_flags=privacy_flags,
+    )  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> int:
     from .fetch import cache_root
 
@@ -525,6 +553,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--quality", type=Path, default=None, help="WP-1 quality.parquet joined into `metadata`"
+    )
+    parser.add_argument(
+        "--allow-null-quality",
+        action="store_true",
+        help="build `metadata` without --quality (every q_* column is then NULL); recorded in the "
+        "build summary",
+    )
+    parser.add_argument(
+        "--meow",
+        type=Path,
+        default=None,
+        help="MEOW polygons (.geojson or .parquet) filling meow_* in `metadata`",
     )
     parser.add_argument(
         "--privacy",
@@ -623,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
         return _v11.run(args)
     if args.hidden_test or args.hidden_test_exempt_v1:
         parser.error("--hidden-test and --hidden-test-exempt-v1 are for v1.1.0 builds")
+    summary_extra = require_metadata_inputs(args)
 
     registry = Registry.load()
     release_json = args.release_dir / "RELEASE.json"
@@ -654,16 +695,7 @@ def main(argv: list[str] | None = None) -> int:
         mask_stats=mask_stats,
     )
     if not args.no_metadata:  # WP-R2b: licence_class / geo / split_group per image, same flavour
-        import pyarrow.parquet as pq
-
-        from .metadata_release import add_metadata_config
-
-        quality = pq.read_table(args.quality).to_pylist() if args.quality else []
-        layout = add_metadata_config(
-            layout, registry, roots, flavour=flavour,
-            quality_by_sha={r["image_sha256"]: r for r in quality},
-            privacy_flags=privacy.flags,
-        )  # fmt: skip
+        layout = _add_metadata(layout, registry, roots, args, flavour, privacy.flags, summary_extra)
     from .metadata_norm.resolvers.join import join_layout, load_resolved, location_sensitive_sources
     from .task_layers.mask_encode import allow_resize
 
@@ -679,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
         summary["flavour"] = flavour
         summary["repo_id"] = release["repo_id"]
     summary["per_task_embedding_bytes"] = per_task_embedding_bytes(rows)
+    summary.update(summary_extra)
     if mask_stats:
         summary["mask_rows_dropped"] = dict(sorted(mask_stats.items()))
     args.summary.parent.mkdir(parents=True, exist_ok=True)

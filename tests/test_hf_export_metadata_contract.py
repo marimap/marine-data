@@ -142,3 +142,48 @@ def test_position_is_never_filled_for_location_sensitive_sources(tmp_path):
     values = [r.values for rows in joined[METADATA][1].values() for r in rows]
     assert all(v.get("lat") is None and v.get("lon") is None for v in values)
     assert {v["site_id"] for v in values} == {"S1", "S2", None}
+
+
+def test_hf_export_metadata_requires_quality(tmp_path):
+    import pytest
+
+    argv = ["--release-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    argv += ["--summary", str(tmp_path / "s.json")]
+    with pytest.raises(SystemExit, match="metadata config needs --quality"):
+        hx.main(argv)
+    args = hx.argparse.Namespace(no_metadata=False, quality=None, allow_null_quality=True)
+    assert hx.require_metadata_inputs(args) == {"metadata_quality": "none (--allow-null-quality)"}
+    assert hx.require_metadata_inputs(hx.argparse.Namespace(no_metadata=True)) == {}
+
+
+def test_hf_export_passes_meow_polygons(tmp_path, monkeypatch):
+    import json
+
+    from marinedata import metadata_release as mr
+    from marinedata.geo_meow import classify
+
+    square = [[-82.0, 12.0], [-81.0, 12.0], [-81.0, 13.0], [-82.0, 13.0], [-82.0, 12.0]]
+    geo = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"REALM": "R", "PROVINCE": "P", "ECOREGION": "Fake Eco"},
+                "geometry": {"type": "Polygon", "coordinates": [square]},
+            }
+        ],
+    }
+    meow = tmp_path / "meow.geojson"
+    meow.write_text(json.dumps(geo))
+    seen = {}
+
+    def spy(layout, registry, roots, **kw):
+        seen.update(kw)
+        return layout
+
+    monkeypatch.setattr(mr, "add_metadata_config", spy)
+    args = hx.argparse.Namespace(quality=None, meow=meow)
+    hx._add_metadata({}, None, {}, args, None, {})
+    assert classify(12.4237, -81.4825, seen["meow_polygons"]).ecoregion == "Fake Eco"
+    hx._add_metadata({}, None, {}, hx.argparse.Namespace(quality=None, meow=None), None, {})
+    assert seen["meow_polygons"] == ()

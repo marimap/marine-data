@@ -412,6 +412,7 @@ def test_hf_export_cli_passes_release_task_layers_to_build_layout(tmp_path, monk
         hf_export, "export", lambda layout, out, sample: {"file_count": 0, "configs": {}}
     )
     argv = ["--release-dir", str(release), "--out", str(tmp_path / "o")]
-    assert hf_export.main([*argv, "--summary", str(tmp_path / "s.json")]) == 0
+    summary = ["--summary", str(tmp_path / "s.json"), "--allow-null-quality"]
+    assert hf_export.main([*argv, *summary]) == 0
     assert list(seen["task_layers"]) == ["bleaching"]
     assert seen["task_layers"]["bleaching"][0]["sha256"] == SHA_A

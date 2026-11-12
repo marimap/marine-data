@@ -424,6 +424,22 @@ def _cmd_release_build(args: argparse.Namespace) -> int:
     if getattr(args, "v1_dir", None) and not getattr(args, "v11", False):
         print("release build: --v1-dir needs --v11", file=sys.stderr)
         return 1
+    if getattr(args, "v11", False):  # the v1.1+ metadata spine: no silent all-NULL q_* / meow_*
+        from .metadata_release import require_metadata_inputs
+
+        try:
+            require_metadata_inputs(
+                args.quality, args.meow, allow_null=args.allow_null_quality, need_meow=True
+            )
+        except SystemExit as exc:
+            print(f"release build: {exc}", file=sys.stderr)
+            return 1
+    elif args.quality or args.meow or args.metadata_dir or args.allow_null_quality:
+        print(
+            "release build: --quality, --meow, --metadata-dir and --allow-null-quality need --v11",
+            file=sys.stderr,
+        )
+        return 1
     registry = Registry.load()
     flavour = getattr(args, "flavour", None)
     if flavour is None:
@@ -591,6 +607,10 @@ def _cmd_release_build(args: argparse.Namespace) -> int:
             v11=getattr(args, "v11", False),
             allow_unsplit=getattr(args, "allow_unsplit", False),
             v1_dir=getattr(args, "v1_dir", None),
+            quality=args.quality,
+            meow=args.meow,
+            metadata_dir=args.metadata_dir,
+            allow_null_quality=args.allow_null_quality,
             tasklabels_root=args.tasklabels_root,
             digest=digest,
             flavour=flavour,
@@ -813,6 +833,35 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
         "sha is in that v1.0 config; every other image, a new image of a v1.0 source included, "
         "is stamped `images` and exported with its bytes. Required when the lock admits a v1.0 "
         "source",
+    )
+    p_build.add_argument(
+        "--quality",
+        default=None,
+        metavar="PARQUET",
+        help="(needs --v11) quality.parquet joined fill-only into `metadata` (min_side, q_*, "
+        "quality_flags). Required with --v11 unless --allow-null-quality",
+    )
+    p_build.add_argument(
+        "--meow",
+        default=None,
+        metavar="FILE",
+        help="(needs --v11) MEOW polygons (.geojson or .parquet): meow_* is classified from "
+        "lat/lon. Required with --v11 unless --allow-null-quality",
+    )
+    p_build.add_argument(
+        "--metadata-dir",
+        dest="metadata_dir",
+        default=None,
+        metavar="DIR",
+        help="(needs --v11) the resolver output (<source>/<version>/samples.parquet): region, "
+        "year, date... join fill-only into `metadata`; a location-sensitive source keeps its geo",
+    )
+    p_build.add_argument(
+        "--allow-null-quality",
+        dest="allow_null_quality",
+        action="store_true",
+        help="(needs --v11) build `metadata` without --quality / --meow (those columns are then "
+        "NULL); recorded in task_layers/V11_TABLES.json",
     )
     p_build.add_argument(
         "--v2",
