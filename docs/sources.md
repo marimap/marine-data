@@ -163,7 +163,7 @@
 | `qut-fish` | QUT fish dataset | restricted-nc | PER-SOURCE-VARIES (per row) | 13,231 | — | zip-ce6985436f9b | ✓ | – |
 | `rcaustic` | R-CAUSTIC v2.0 (Zenodo 10728861) | open | CC-BY-4.0 | 1 | — | unversioned | – | – |
 | `reef-guidance` | reef guidance | restricted-nc | CC-BY-NC-SA-4.0 | — | — | unversioned | – | – |
-| `reef-guidance-system` | QUT reef guidance system imagery | open | CC-BY-4.0 | — | none | unversioned | – | – |
+| `reef-guidance-system` | QUT reef guidance system imagery | restricted-nc | CC-BY-NC-SA-4.0 | — | none | unversioned | – | – |
 | `reef-support-benthic-own` | Reef Support benthic instance masks — own imagery (Colombia) | open | CC-BY-4.0 | 1,250 | instance-mask, polyline | 2026-10-06 | ✓ | `coral-masks` |
 | `reef-support-bleaching` | Reef Support bleaching masks (Tayrona) | open | CC-BY-4.0 | 658 | dense-mask | 2026-09-24 | ✓ | – |
 | `reef-support-seaview-labels` | Reef Support annotations on XL Catlin Seaview imagery | open | CC-BY-3.0 | 2,707 | instance-mask | 2026-10-06 | ✓ | `coral-masks` |
