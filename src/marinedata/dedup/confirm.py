@@ -17,6 +17,7 @@ proves nothing, so only ``cos >= cos_lowtex`` (or exact/pixel) confirms.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -45,6 +46,22 @@ class ConfirmRules:
 
     def record(self) -> dict[str, object]:
         return dict(self.__dict__)
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> ConfirmRules:
+        """Rules from the ``rules:`` mapping of ``configs/dedup.yaml``; unknown keys raise."""
+        unknown = sorted(set(raw) - set(cls.__dataclass_fields__))
+        if unknown:
+            raise ValueError(f"unknown dedup rules keys: {unknown}")
+        base = cls()
+        return cls(**{k: type(getattr(base, k))(v) for k, v in raw.items()})  # type: ignore[arg-type]
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> ConfirmRules:
+        import yaml
+
+        doc = yaml.safe_load(Path(path).read_text()) or {}
+        return cls.from_dict(dict(doc.get("rules") or {}))
 
 
 @dataclass

@@ -339,11 +339,13 @@ def make_adapter(name: str, params: Mapping[str, Any]) -> BaseAdapter:
     from .treeoflife import HFMemberFilterAdapter
     from .web import HttpAdapter
     from .wikimedia import CommonsAdapter
+    from .zenodo_records import ZenodoRecordsAdapter
 
     table: dict[str, type[BaseAdapter]] = {
         "hf": HFAdapter,
         "http": HttpAdapter,
         "zenodo": HttpAdapter,
+        "zenodo-records": ZenodoRecordsAdapter,  # pretrain-pool T3
         "bucket": BucketAdapter,
         "csiro_dap": CsiroDapAdapter,
         "github": GitHubAdapter,

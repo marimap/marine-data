@@ -415,6 +415,16 @@ _V11_SPLIT_MAP = (
 
 
 def _cmd_release_build(args: argparse.Namespace) -> int:
+    if getattr(args, "configs", None):  # the unlabeled pretrain-pool config (own input: a pool dir)
+        from .pool_export import cmd_build_pool
+
+        return cmd_build_pool(args)
+    if not getattr(args, "split_map", None):
+        print(
+            "release build: --split-map is required (only --configs pretrain-pool omits it)",
+            file=sys.stderr,
+        )
+        return 2
     if getattr(args, "v11", False) and args.generate_split_map:
         print(_V11_SPLIT_MAP, file=sys.stderr)
         return 1
@@ -673,6 +683,16 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
     )
     p_build.add_argument("--release", required=True, help="Release id")
     p_build.add_argument(
+        "--configs",
+        choices=("pretrain-pool",),
+        default=None,
+        help="build this config only, from --pool-dir, into <out>/releases/<release>/pretrain-pool "
+        "(local, no upload)",
+    )
+    p_build.add_argument(
+        "--pool-dir", default=None, metavar="DIR", help="(needs --configs) the fetched pool dir"
+    )
+    p_build.add_argument(
         "--allow-frozen",
         action="store_true",
         help="build the frozen v1.0 (live on the Hub) again; refused without this flag",
@@ -716,8 +736,9 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
     p_build.add_argument(
         "--split-map",
         dest="split_map",
-        required=True,
-        help="Path to SPLIT_MAP.json — frozen if it exists. If it does not exist yet, "
+        default=None,
+        help="Required unless --configs. Path to SPLIT_MAP.json — frozen if it exists. "
+        "If it does not exist yet, "
         "pass --generate-split-map to create it here first (source-stratified) from the "
         "resolved staged trees; without the flag this refuses to run",
     )

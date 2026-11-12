@@ -1,0 +1,299 @@
+"""``pretrain-pool`` Hugging Face config + ``ATTRIBUTION.parquet`` (ROADMAP A.3, D.5).
+
+Input: a fetched pool directory (the layout of :mod:`marinedata.gates.pool_load`: ``pool.parquet``
+or ``pool.jsonl``) where each row names its image bytes in ``image_path`` (relative to the
+directory; default ``images/<image_sha256>`` + a known extension). Output, written under a local
+``out_dir`` only (no upload)::
+
+    data/pretrain-pool/train-NNNNN-of-MMMMM.parquet   embedded ``Image`` bytes, ~500 MB shards
+    ATTRIBUTION.parquet                               one row per source and per upstream DOI
+    ATTRIBUTION.md                                    the card's attribution table
+    CARD_SECTION.md                                   card attribution section (from the parquet)
+    POOL_EXPORT.json                                  counts and per-reason skipped rows
+
+Gates raise: a row whose tier is not in ``registry/pool.yaml: allow_tiers`` (D9, default T0/T1)
+aborts the build; a source or record without creator / licence / URL aborts it. A row is skipped
+only with a reason (``selected`` false, ``excluded_reason``), and every skip is counted."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .gates.pool_config import PoolConfig, load_pool_config
+from .gates.pool_load import read_rows
+from .hf_parquet import IMAGE, ConfigSpec, ExportRow, plan_config, write_shard
+from .metadata_release import _generalize
+
+CONFIG_ID = "pretrain-pool"
+SPLIT = "train"
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff")
+
+COLUMNS: tuple[tuple[str, str], ...] = (
+    ("id", "string"),
+    ("source_id", "string"),
+    ("region", "string"),
+    ("image", IMAGE),
+    ("width", "int64"),
+    ("height", "int64"),
+    ("sha256", "string"),
+    ("licence_id", "string"),
+    ("licence_tier", "string"),
+    ("licence_url", "string"),
+    ("attribution", "string"),
+    ("attribution_creator", "string"),
+    ("attribution_title", "string"),
+    ("attribution_doi", "string"),
+    ("attribution_url", "string"),
+    ("lat", "double"),
+    ("lon", "double"),
+    ("location_generalised", "bool"),
+    ("capture_date", "string"),
+    ("download_host", "string"),
+    ("split_group", "string"),
+    ("curation_reasons", "string"),
+)
+SPEC = ConfigSpec(
+    CONFIG_ID, COLUMNS, "Unlabeled, licence-filtered (T0/T1) imagery for self-supervised use."
+)
+
+ATTRIBUTION_FIELDS = ("creator", "licence_id", "licence_url", "url")
+
+
+class PoolExportError(RuntimeError):
+    """The pool must not be exported (tier, missing attribution, missing bytes, empty)."""
+
+
+@dataclass(frozen=True)
+class ExportResult:
+    out_dir: Path
+    n_rows: int
+    shards: tuple[Path, ...]
+    attribution: Path
+    skipped: Mapping[str, int]
+
+
+def _blank(v: object) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def _text(v: object) -> str | None:
+    return None if _blank(v) else str(v).strip()
+
+
+def check_tiers(rows: Sequence[Mapping[str, Any]], cfg: PoolConfig) -> None:
+    """D9: raise on the first rows whose tier is not allowed (never filter)."""
+    bad = [r for r in rows if r.get("tier") not in cfg.allow_tiers]
+    if bad:
+        shown = ", ".join(f"{r.get('image_sha256')}:{r.get('tier')}" for r in bad[:5])
+        raise PoolExportError(
+            f"{len(bad)} row(s) with tier outside {list(cfg.allow_tiers)} (D9): {shown}"
+        )
+
+
+def _skip_reason(row: Mapping[str, Any]) -> str | None:
+    if row.get("selected") is False:
+        return "not-selected"
+    if not _blank(row.get("excluded_reason")):
+        return "excluded:" + str(row["excluded_reason"]).split(":")[0]
+    return None
+
+
+def _locate(pool_dir: Path, row: Mapping[str, Any]) -> Path:
+    sha = str(row["image_sha256"])
+    if not _blank(row.get("image_path")):
+        path = pool_dir / str(row["image_path"])
+        if path.is_file():
+            return path
+        raise PoolExportError(f"{sha}: image_path {row['image_path']} not found")
+    for suffix in IMAGE_SUFFIXES:
+        path = pool_dir / "images" / f"{sha}{suffix}"
+        if path.is_file():
+            return path
+    raise PoolExportError(f"{sha}: no image file in {pool_dir / 'images'}")
+
+
+def _size(row: Mapping[str, Any], path: Path) -> tuple[int, int]:
+    if row.get("width") and row.get("height"):
+        return int(row["width"]), int(row["height"])
+    from PIL import Image
+
+    with Image.open(path) as im:
+        return im.size
+
+
+def _reasons(v: object) -> str:
+    if isinstance(v, (list, tuple)):
+        return "; ".join(str(x) for x in v)
+    return "" if v is None else str(v)
+
+
+def export_row(pool_dir: Path, row: Mapping[str, Any]) -> ExportRow:
+    sha = str(row["image_sha256"])
+    path = _locate(pool_dir, row)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+        raise PoolExportError(f"{sha}: image bytes do not hash to image_sha256")
+    width, height = _size(row, path)
+    lat, lon = row.get("lat"), row.get("lon")
+    # fail-closed: a position with no location_sensitive flag is generalised
+    sensitive = bool(row.get("location_sensitive", True))
+    lat, lon, generalised = _generalize(lat, lon, sensitive)
+    values = {
+        "id": _text(row.get("id")) or sha[:16],
+        "source_id": row["source_id"],
+        "region": row["region"],
+        "width": width,
+        "height": height,
+        "sha256": sha,
+        "licence_id": row["license"],
+        "licence_tier": row["tier"],
+        "licence_url": row["license_url"],
+        "attribution": row["attribution"],
+        "attribution_creator": _text(row.get("creator")),
+        "attribution_title": _text(row.get("title")),
+        "attribution_doi": _text(row.get("doi")),
+        "attribution_url": _text(row.get("upstream_url")),
+        "lat": lat,
+        "lon": lon,
+        "location_generalised": generalised,
+        "capture_date": _text(row.get("capture_date")),
+        "download_host": _text(row.get("download_host")),
+        "split_group": _text(row.get("split_group")),
+        "curation_reasons": _reasons(row.get("curation_reasons")),
+    }
+    return ExportRow(values, file=path, file_path=path.name, file_bytes=path.stat().st_size)
+
+
+def attribution_rows(exported: Sequence[ExportRow]) -> list[dict[str, Any]]:
+    """One ``source`` row per source and one ``record`` row per (source, DOI); raises when a row
+    lacks creator, licence id, licence URL or URL. Sorted, deterministic."""
+    groups: dict[tuple[str, str, str], list[dict]] = {}
+    for r in exported:
+        v = r.values
+        groups.setdefault((v["source_id"], "source", ""), []).append(v)
+        if v["attribution_doi"]:
+            groups.setdefault((v["source_id"], "record", v["attribution_doi"]), []).append(v)
+    out = []
+    for (source, kind, doi), vals in sorted(groups.items()):
+        first = vals[0]
+        row = {
+            "source_id": source,
+            "kind": kind,
+            "doi": doi,
+            "creator": first["attribution_creator"],
+            "title": first["attribution_title"],
+            "licence_id": first["licence_id"],
+            "licence_url": first["licence_url"],
+            "url": first["attribution_url"] or (f"https://doi.org/{doi}" if doi else None),
+            "attribution": first["attribution"],
+            "n_images": len(vals),
+        }
+        missing = [f for f in ATTRIBUTION_FIELDS if _blank(row.get(f))]
+        if missing:
+            raise PoolExportError(f"attribution {source}/{kind}/{doi}: null {missing}")
+        out.append(row)
+    return out
+
+
+def attribution_markdown(rows: Sequence[Mapping[str, Any]]) -> str:
+    lines = [
+        "| Source | Record | Creator | Licence | Images |",
+        "|---|---|---|---|---:|",
+    ]
+    for r in rows:
+        record = (
+            f"[{r['doi']}]({r['url']})" if r["kind"] == "record" else f"[{r['url']}]({r['url']})"
+        )
+        lines.append(
+            f"| {r['source_id']} | {record} | {r['creator']} | "
+            f"[{r['licence_id']}]({r['licence_url']}) | {r['n_images']} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def card_section(attribution_parquet: Path) -> str:
+    """The pretrain-pool dataset-card section, rendered FROM ``ATTRIBUTION.parquet`` (the single
+    source of truth, so the card cannot drift from the table shipped next to it)."""
+    import pyarrow.parquet as pq
+
+    rows = pq.read_table(attribution_parquet).to_pylist()
+    sources = sorted({r["source_id"] for r in rows})
+    n_records = sum(1 for r in rows if r["kind"] == "record")
+    head = (
+        "## Attribution (pretrain-pool)\n\n"
+        f"Every image keeps its creator, licence and upstream record. {len(sources)} source(s), "
+        f"{n_records} upstream record(s). The same table ships as `ATTRIBUTION.parquet`.\n\n"
+    )
+    return head + attribution_markdown(rows)
+
+
+def write_attribution(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    cols = list(rows[0]) if rows else []
+    pq.write_table(pa.table({c: [r[c] for r in rows] for c in cols}), path)
+
+
+def build_pool_config(
+    pool_dir: Path | str, out_dir: Path | str, cfg: PoolConfig | None = None
+) -> ExportResult:
+    pool_dir, out_dir = Path(pool_dir), Path(out_dir)
+    cfg = cfg or load_pool_config()
+    rows = read_rows(pool_dir)
+    check_tiers(rows, cfg)
+    skipped: Counter[str] = Counter()
+    keep = []
+    for r in rows:
+        reason = _skip_reason(r)
+        if reason:
+            skipped[reason] += 1
+        else:
+            keep.append(r)
+    if not keep:
+        raise PoolExportError("no selected rows to export")
+    exported = [export_row(pool_dir, r) for r in sorted(keep, key=lambda r: r["image_sha256"])]
+    attribution = attribution_rows(exported)
+    plans = plan_config(SPEC, {SPLIT: exported})
+    shards = []
+    for plan in plans:
+        path = out_dir / "data" / CONFIG_ID / plan.name
+        write_shard(path, SPEC, plan.rows)
+        shards.append(path)
+    attr_path = out_dir / "ATTRIBUTION.parquet"
+    write_attribution(attr_path, attribution)
+    (out_dir / "ATTRIBUTION.md").write_text(attribution_markdown(attribution))
+    (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path))
+    report = {
+        "config": CONFIG_ID,
+        "rows": len(exported),
+        "shards": [p.name for p in shards],
+        "skipped": dict(sorted(skipped.items())),
+        "sources": len({a["source_id"] for a in attribution}),
+    }
+    (out_dir / "POOL_EXPORT.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    return ExportResult(out_dir, len(exported), tuple(shards), attr_path, dict(skipped))
+
+
+def cmd_build_pool(args: Any) -> int:
+    """``release build --configs pretrain-pool --pool-dir DIR --release ID [--out DIR]``."""
+    import sys
+
+    if not args.pool_dir:
+        print("release build: --configs pretrain-pool needs --pool-dir", file=sys.stderr)
+        return 1
+    out = Path(args.out) / "releases" / args.release / CONFIG_ID
+    try:
+        result = build_pool_config(args.pool_dir, out)
+    except (PoolExportError, OSError, ValueError) as exc:
+        print(f"release build: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"release build: {CONFIG_ID}: {result.n_rows} rows, {len(result.shards)} shard(s) -> {out}"
+    )
+    return 0

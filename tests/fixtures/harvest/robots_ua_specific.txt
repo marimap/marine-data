@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /
+
+User-agent: marinedata
+Disallow: /private/
+Allow: /private/open/
+Crawl-delay: 10

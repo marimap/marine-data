@@ -172,6 +172,12 @@ leak, G4 bytes once, G6 splits, G7 decontamination, G9 labelmap, ``metadata_tabl
 problem, so a release that never ran them cannot publish."""
 
 
+POOL = ("pool",)
+"""Gates of a ``pretrain-pool`` export (``release gate --pool``). Deliberately not part of
+:data:`REQUIRED` or :data:`V11_REQUIRED`: a release without the pool config does not run it. Once
+``pool`` is in GATES.json it is required like any other gate that ran (see :data:`REQUIRED`)."""
+
+
 def _is_v11(directory: Path, entries: Mapping) -> bool:
     root = Path(directory)
     return (
@@ -225,6 +231,7 @@ __all__ = [
     "FAIL_CLOSED",
     "GATES_FILE",
     "MAX_FAILURES",
+    "POOL",
     "REQUIRED",
     "SUMMARY_KEY",
     "V11_REQUIRED",

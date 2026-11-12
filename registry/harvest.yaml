@@ -1,0 +1,29 @@
+# Harvest policy + rate-limit defaults (ROADMAP Part C.3). Read by marinedata.harvest.config.
+# D8/D10-style pending decisions are values here, never hard-coded.
+ua_token: marinedata            # robots.txt product token we answer to
+default_rps: 1.0                # requests per second per host (per-spec: harvest.rate_limit_rps)
+burst: 1                        # token-bucket capacity
+fetch_timeout_s: 20
+max_policy_bytes: 524288
+# D8 (pending Yohan, recommended on): a TDM reservation blocks even CC-licensed items.
+d8_block_licensed_on_reserved: true
+# Named AI/TDM crawlers: a robots group naming one of these with a blanket Disallow = reserved (C6).
+ai_crawlers:
+  - GPTBot
+  - ChatGPT-User
+  - OAI-SearchBot
+  - ClaudeBot
+  - anthropic-ai
+  - Claude-Web
+  - CCBot
+  - Google-Extended
+  - PerplexityBot
+  - Bytespider
+  - Applebot-Extended
+  - cohere-ai
+  - Meta-ExternalAgent
+  - Amazonbot
+  - Diffbot
+  - ImagesiftBot
+# X-Robots-Tag tokens that reserve AI use.
+x_robots_reserve_tokens: [noai, noimageai, notrain]

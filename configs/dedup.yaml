@@ -1,0 +1,18 @@
+# Dedup / decontamination thresholds (ROADMAP C.7). `rules` mirrors dedup.confirm.ConfirmRules
+# defaults; `ann` configures dedup.ann (backend, k, cosine floors). Starting values (E), tune on audit.
+rules:
+  knn_k: 10
+  knn_min_cos: 0.50
+ann:
+  backend: exact # exact | ivf (pure numpy) | faiss | hnsw (need the package; no silent fallback)
+  k: 10
+  min_cos: 0.50
+  block: 4096 # query block size (bounds RAM)
+  batch: 65536 # streaming batch for add/query
+  seed: 0
+  ivf: { nlist: 4096, nprobe: 32, train_per_list: 39, kmeans_iters: 8 }
+  faiss: { nlist: 4096, nprobe: 32, pq_m: 64, pq_bits: 8 }
+  hnsw: { M: 32, ef_construction: 200, ef_search: 128 }
+decon:
+  min_cos: 0.75 # pool item with a labelled eval/test neighbour at or above this is flagged
+  k: 10

@@ -1,0 +1,20 @@
+# pretrain-pool release gate (ROADMAP C.7-C.8). Every threshold the gate or apply_caps uses lives here.
+# Starting values (E): D8 / D9 / D10 are Yohan's 2026-11-12 decisions.
+allow_tiers: [T0_OWN, T1_PERMISSIVE] # D9: v1 pool is T0/T1 only
+tdm_ok: [none, not-applicable] # P2: tdm_signal values a pool row may carry
+policy_ok_verdicts: [allowed] # every download host needs a harvest policy row with one of these (D8)
+required_licence_fields: [license, license_url, attribution, tier, license_verified_on]
+caps:
+  max_source_share: 0.40 # D10: no source above this share of the retained pool
+  max_region_share: 0.35 # D10: no region above this share (region column, null fails)
+  seed: 0
+splits:
+  eval_names: [val, validation, test, probe]
+  eval_prefixes: [ood]
+audit:
+  min_source_rows: 1000 # P5: a curation audit must exist (and pass) for a source this large
+privacy:
+  fail_flags: [face_identifiable]
+dedup:
+  ann_backends: [exact, ivf, faiss, hnsw]
+  ann_backend: ivf # pool-scale (1M) dedup/decon default; `exact` is O(N^2) (t5)

@@ -1,0 +1,39 @@
+# Pretrain-pool curation (ROADMAP B.3 K2', C.5 cheap stages). Every threshold curate/ uses lives here.
+# Starting values (E): design values, the human audit decides.
+seed: 0
+thin:
+  grid_m: 2.0 # K2': at most 1 GPS-tagged still per grid cell per session
+  scope: global # global = ONE grid across sessions (ROADMAP 129,134); session = per-session thinning
+cascade: # cheap post-fetch stages (C.5 S0); a stage that cannot run fails the row, never skips
+  min_side_px: 256
+  analysis_max_side_px: 512 # blur/exposure are measured on a copy at most this long
+  brightness_min: 25.0 # mean gray 0-255 below this = dark frame
+  brightness_max: 235.0
+  clip_fraction_max: 0.25 # share of pixels at 0 or 255
+  blur_laplacian_var_min: 20.0 # variance of the Laplacian at the analysis size
+  empty_gray_std_min: 3.0 # near-uniform (blank / empty water) frames
+  empty_top_level_share_max: 0.98
+region_map: # site country code -> region (D10 region cap); unknown codes map to `unknown_region`
+  REU: WIO
+  ATF: WIO
+  MYT: WIO
+  MDG: WIO
+  MUS: WIO
+  SYC: WIO
+unknown_region: other
+profiles:
+  seatizen: # Seatizen Atlas metadata_images.parquet (stills with GPS)
+    source_id: seatizen-atlas
+    id_col: FileName
+    path_col: relative_file_path # null = not published: excluded `unpublished`
+    doi_col: frames_doi # becomes the doi: group key
+    lat_col: GPSLatitude
+    lon_col: GPSLongitude
+    depth_col: null
+    sharpness_col: null
+    # FileName = <date>_<COUNTRY>-<Site>_<platform>[-NN]_<frame>; session = with index, stem = without.
+    # Held-out keys use the casefolded stem (seg names differ in case and index: kite/KITE-01).
+    session_regex: '^(?P<session>(?P<stem>[^_]+_(?P<country>[A-Za-z]+)-[^_]+_(?P<platform>[A-Za-z]+))(?:-\d+)?)_'
+    exclude_platforms: [UAV]
+    depth_range_m: null
+    no_gps: exclude # reason `no_gps`; keep = leave unthinned

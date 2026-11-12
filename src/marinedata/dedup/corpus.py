@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .ann import AnnConfig, self_pairs
 from .confirm import ConfirmRules, DedupIndex, FeatureTable, confirm, merge_channels, score_pairs
 from .features import FeatureError, ImageFeatures, features_from_bytes
 from .groups import GroupRecord, dup_clusters, split_groups
@@ -153,7 +154,7 @@ def _prepare_bytes(data: bytes) -> np.ndarray:
         return prepare(img)
 
 
-def embed_items(uniq: dict[str, Item], weights: Path, cache_path: Path, log=print) -> np.ndarray:  # type: ignore[no-untyped-def]
+def embed_items(uniq: dict[str, Item], weights: Path, cache_path: Path, log=print) -> F32Rows:  # type: ignore[no-untyped-def]
     from concurrent.futures import ThreadPoolExecutor
 
     from .embed import EmbeddingCache, SSCDEmbedder
@@ -182,8 +183,34 @@ def embed_items(uniq: dict[str, Item], weights: Path, cache_path: Path, log=prin
                     log(f"embed {done}/{len(todo)} {time.time() - t0:.0f}s")
         if pending:
             cache.put_many(zip(pending_keys, embedder.embed_arrays(pending), strict=True))
-    have = cache.get_many(shas)
-    return np.stack([have[s].astype(np.float32) for s in shas])
+    return _load_embeddings(cache, shas)
+
+
+class F32Rows:
+    """float16 embedding matrix that hands out float32 rows (halves resident RAM)."""
+
+    def __init__(self, data: np.ndarray) -> None:
+        self.data = data
+        self.shape = data.shape
+
+    def __len__(self) -> int:
+        return len(self.data)
+
+    def __getitem__(self, idx):  # type: ignore[no-untyped-def]
+        return np.asarray(self.data[idx], np.float32)
+
+
+def _load_embeddings(cache, shas: list[str], step: int = 4096) -> F32Rows:  # type: ignore[no-untyped-def]
+    """Read the cache in bounded batches into one preallocated float16 matrix."""
+    out: np.ndarray | None = None
+    for lo in range(0, len(shas), step):
+        part = shas[lo : lo + step]
+        have = cache.get_many(part)
+        if out is None:
+            out = np.empty((len(shas), len(have[part[0]])), np.float16)
+        for k, sha in enumerate(part):
+            out[lo + k] = have[sha]
+    return F32Rows(out if out is not None else np.zeros((0, 0), np.float16))
 
 
 def load_thumbs(shas: list[str], uniq: dict[str, Item]) -> dict[str, object]:
@@ -250,7 +277,7 @@ class RunResult:
     feats: list[ImageFeatures]
     uniq_shas: list[str]
     table: FeatureTable
-    emb: np.ndarray | None
+    emb: F32Rows | None
     pairs: dict[str, np.ndarray]
     clusters: dict[str, str]
     sha_to_group: dict[str, str]
@@ -267,6 +294,7 @@ def run_corpus(
     cache_path: Path,
     embed_knn: bool = True,
     dedup_crop: bool = False,
+    ann: AnnConfig | None = None,
     log=print,  # type: ignore[no-untyped-def]
 ) -> RunResult:
     raw = hash_items(items, workers, log)
@@ -283,7 +311,11 @@ def run_corpus(
     table = FeatureTable.from_features([uniq_feats[s] for s in shas])
     emb = embed_items(uniq, weights, cache_path, log) if weights is not None else None
     index = DedupIndex(table, emb, rules)
-    channels = index.self_candidates(embed_knn=embed_knn)
+    channels = index.self_candidates(embed_knn=False)
+    if embed_knn and emb is not None:
+        cfg = ann or AnnConfig(k=rules.knn_k, min_cos=rules.knn_min_cos)
+        i, j, _ = self_pairs(emb.data, cfg)
+        channels["embed"] = (i, j)
     log("candidates " + " ".join(f"{k}={len(v[0])}" for k, v in channels.items()))
     a, b, bits = merge_channels(channels, len(shas))
     scores = score_pairs(table, table, a, b, emb, emb)

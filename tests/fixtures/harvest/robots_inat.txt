@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /admin/
+Crawl-delay: 2
+Content-Signal: search=yes,ai-train=no,use=reference

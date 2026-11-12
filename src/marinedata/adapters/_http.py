@@ -16,9 +16,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from ..checksums import DOWNLOAD_USER_AGENT
 from ..concurrency import RetriesExhausted
@@ -27,6 +27,23 @@ from ._throttle import THROTTLE_TRIES, ThrottleExhausted, is_hf_host, retry_afte
 CHUNK = 1 << 20
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LINK_NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
+
+# T2 harvest hooks (marinedata.harvest.enforce): a per-host policy guard and token-bucket
+# limiter. Both None = unchanged behaviour (specs without a ``harvest:`` block).
+_HARVEST_GUARD: Callable[[str], None] | None = None
+_HARVEST_LIMITER: Any = None
+# Called with (host, response headers) on every successful response; may raise to refuse
+# (a mid-run ``X-Robots-Tag: noai`` / ``tdm-reservation: 1`` flips the host to reserved).
+_HARVEST_OBSERVER: Callable[[str, dict[str, str]], None] | None = None
+
+
+def set_harvest_hooks(
+    guard: Callable[[str], None] | None,
+    limiter: Any,
+    observer: Callable[[str, dict[str, str]], None] | None = None,
+) -> None:
+    global _HARVEST_GUARD, _HARVEST_LIMITER, _HARVEST_OBSERVER
+    _HARVEST_GUARD, _HARVEST_LIMITER, _HARVEST_OBSERVER = guard, limiter, observer
 
 
 # INT-ingest7 (WP-6j Open 1): hs.pangaea.de answers bursts of 503 under load (PS96 smoke:
@@ -90,10 +107,43 @@ def _is_tape_recall(exc: urllib.error.HTTPError) -> bool:
     return any("tape" in str(v).lower() for v in headers.values())
 
 
+_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 8
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never auto-follow: a 3xx surfaces as HTTPError so :func:`open_url` can policy-check the
+    Location host BEFORE any connection to it (D8)."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:  # type: ignore[override]
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+_REAL_URLOPEN = urllib.request.urlopen
+
+
+def _urlopen(req: urllib.request.Request, timeout: int) -> Any:
+    """urlopen without redirect-following. When ``urllib.request.urlopen`` has been replaced (the
+    test seam every adapter test uses) that replacement is called instead."""
+    if urllib.request.urlopen is not _REAL_URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    return _NO_REDIRECT_OPENER.open(req, timeout=timeout)
+
+
 def open_url(
-    url: str, *, headers: dict[str, str] | None = None, retries: int = 4, timeout: int = 120
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    retries: int = 4,
+    timeout: int = 120,
+    _hops: int = 0,
 ) -> IO[bytes]:
-    """GET ``url`` and return the open response (caller closes). 401/403 -> AccessRefused."""
+    """GET ``url`` and return the open response (caller closes). 401/403 -> AccessRefused.
+
+    Redirects are followed manually: each hop re-enters this function, so the harvest guard sees
+    the Location host before the connection is made. Request headers (Range included) carry over.
+    """
     hdrs = {"User-Agent": DOWNLOAD_USER_AGENT, **(headers or {})}
     if any(k.lower() in {"authorization", "cookie"} for k in hdrs):
         raise ValueError("adapters are anonymous-only (D-E): no Authorization/Cookie headers")
@@ -101,6 +151,8 @@ def open_url(
     # host's 429 keeps the D-AA path (retried like a 5xx, then the source aborts).
     host = urllib.parse.urlsplit(url).hostname or ""
     throttle = None if is_hf_host(host) else throttle_for(host)
+    if _HARVEST_GUARD is not None:
+        _HARVEST_GUARD(host)  # raises PolicyMissing: no policy row, no download
     slow = is_slow_5xx_host(host)
     if slow:
         retries = SLOW_5XX_TRIES
@@ -109,10 +161,22 @@ def open_url(
     while attempt < retries:
         if throttle is not None:
             throttle.wait_turn()
+        if _HARVEST_LIMITER is not None:
+            _HARVEST_LIMITER.acquire(host)
         try:
             req = urllib.request.Request(url, headers=hdrs)
-            resp = urllib.request.urlopen(req, timeout=timeout)
+            resp = _urlopen(req, timeout)
         except urllib.error.HTTPError as exc:
+            if exc.code in _REDIRECT_CODES and exc.headers and exc.headers.get("Location"):
+                if _hops >= MAX_REDIRECTS:
+                    raise RetriesExhausted(
+                        f"GET {url}: more than {MAX_REDIRECTS} redirects"
+                    ) from exc
+                target = urllib.parse.urljoin(url, exc.headers["Location"])
+                exc.close()
+                return open_url(
+                    target, headers=headers, retries=retries, timeout=timeout, _hops=_hops + 1
+                )
             if exc.code in (401, 403):
                 raise AccessRefused(url, f"HTTP {exc.code}: login/terms/gate required") from exc
             if exc.code == 503 and _is_tape_recall(exc):
@@ -131,6 +195,12 @@ def open_url(
         except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
             last = exc
         else:
+            if _HARVEST_OBSERVER is not None:
+                try:
+                    _HARVEST_OBSERVER(host, {k.lower(): v for k, v in resp.headers.items()})
+                except BaseException:
+                    resp.close()  # reserved mid-run: the body is never read
+                    raise
             if throttle is not None:
                 throttle.on_success()
             return resp

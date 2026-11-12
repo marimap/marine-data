@@ -188,6 +188,9 @@ class IngestSpec:
     # metadata; `subset` = the stratified target for sources > 1M items or > 1 TB.
     measured: dict[str, Any] = field(default_factory=dict)
     subset: dict[str, Any] = field(default_factory=dict)
+    # T2 (ROADMAP C.3): opt-in harvest policy. Keys: rate_limit_rps, policy_hosts,
+    # on_tdm_reserved, tier, policy_file; see marinedata.harvest.config.
+    harvest: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path, adapter: str | None = None) -> IngestSpec:
@@ -201,6 +204,12 @@ class IngestSpec:
         if unknown:
             raise ValueError(f"{path}: unknown spec keys {unknown}")
         spec = cls(**raw)
+        if spec.harvest:
+            from .harvest.config import validate_spec_block
+
+            problems = validate_spec_block(spec.harvest)
+            if problems:
+                raise ValueError(f"{path}: {'; '.join(problems)}")
         if spec.access_class not in ACCESS_CLASSES:
             raise ValueError(f"{path}: access_class {spec.access_class!r} not in {ACCESS_CLASSES}")
         if not spec.license.strip() or not spec.attribution.strip():
@@ -422,6 +431,9 @@ def run_ingest(
     version, items = list_source(spec, adapter, listing_cache)
     deferred = DeferredLedger(work / "deferred" / f"{spec.id}-{version}.tsv")  # D-AJ
     items = deferred.order(items)
+    from .harvest.enforce import install_for_spec  # T2: policy row per host, rate limiter
+
+    install_for_spec(spec, work, items, dry_run=dry_run)
     layout = _choose_layout(spec, items)
     key_prefix = f"{spec.prefix}/{spec.id}/{version}"
     report = IngestReport(spec.id, version, key_prefix, layout, dry_run=dry_run)

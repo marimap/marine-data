@@ -29,7 +29,9 @@ from .cli_splitmap import add_splitmap_subparser
 from .cli_splits import add_splits_subparser  # WP-11/12 P3: split v2 pools/OOD/allocator
 from .cli_tasks import add_tasks_subparser
 from .cli_verify import add_verify_subparsers
+from .curate.cli import add_curate_subparser
 from .eval.cli import add_eval_subparser
+from .harvest.cli import add_harvest_subparser
 
 try:  # WP-13 captions: captions/cli.py imports pandas at top level (optional extra)
     from .captions.cli import add_captions_subparser
@@ -422,6 +424,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_privacy_subparser(sub)
     add_quality_subparser(sub)
     add_dedup_subparser(sub)
+    add_harvest_subparser(sub)
     add_verify_subparsers(sub)
     add_eval_subparser(sub)
     add_labelquality_subparser(sub)
@@ -526,6 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tax.set_defaults(func=_cmd_taxonomy)
 
     add_auth_subparser(sub)
+    add_curate_subparser(sub)
 
     return parser
 
