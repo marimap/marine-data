@@ -1,5 +1,15 @@
 # Taxonomy changelog
 
+## 4.1.0 - 2026-11-12
+
+MINOR, additive (mds-pool a1): nothing moved, nothing was removed (`marinedata taxonomy diff 4.0.0 4.1.0`).
+
+- Edges +36: the `seatizen-36` crosswalk (Zenodo 12819157, WIO held-out set), wired as `loader.crosswalk_id` of
+  `seatizen-seg`. Four categories (Scrap, Human object, Trample, Useless) are deliberate 255s with reasons; they are the
+  documented `coverage_exceptions` entry for `seatizen-seg` (32/36 = 89 % by label type; the global 95 % floor is unchanged).
+- Vocabulary `vocab/seatizen-seg.tsv` added (36 labels, type counts).
+- Frozen as `registry/taxonomy/releases/4.1.0.json`; `4.0.0.json` is untouched.
+
 ## 4.0.0 - 2026-11-12
 
 MAJOR (edge retargets), marine-data label fixes L2 and L12: 0 nodes added or removed, 3 `coralscapes-39` edges changed

@@ -6,6 +6,12 @@ git. The format loosely follows [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+- **Seatizen seg re-tiered, crosswalk wired, taxonomy 4.1.0 (mds-pool a1).** Zenodo 12819157 says `cc-by-4.0` in
+  `license.id` but "non-commercial use" in its Usage Notes; the stricter wins, so `seatizen-seg` is T3_NONCOMMERCIAL /
+  `restricted-nc` / redistribution unknown (held-out WIO eval only; ship-open denies it) until the authors clarify. It now
+  uses the `seatizen-36` crosswalk; the 4 void categories are a documented coverage exception. Additive taxonomy 4.1.0
+  (+36 edges) frozen; 3.1.0 and 4.0.0 untouched.
+
 - **Taxonomy 4.0.0 and benthic-cover through the label scheme (L1, L2, L9, L11, L12).** Coralscapes V1 "other coral alive" and
   "other coral bleached" move from `HC` to `CNIDARIA` (soft coral is inside them): `benthic-coarse` abstains, `coral-binary`
   keeps `CORAL`; `background` is `approximate`; fish are 255 in `benthic-coarse`. The `benthic-cover` and `benthic-coarse`

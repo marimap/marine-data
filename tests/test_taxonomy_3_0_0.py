@@ -56,7 +56,7 @@ def test_the_working_tree_is_4_0_0_and_only_adds_to_the_3_0_0_release_except_cor
 ):
     """3.1.0 (v1.2.0, D3) was additive; 4.0.0 (L2, L12) retargets three coralscapes-39 edges and
     nothing else: every 3.0.0 node is still there, every 3.0.0 edge too, unchanged but those."""
-    assert tx.load_meta(registry.root)["version"] == "4.0.0"
+    assert tx.load_meta(registry.root)["version"] == "4.1.0"  # 4.1.0 (a1) only adds edges
     now = tx.manifest(registry, registry.root)
     for key in ("nodes", "edges"):
         old, new = manifests[1][key], now[key]
@@ -210,8 +210,10 @@ def test_a_stamp_that_names_no_usable_release_raises(stamp, message):
 
 
 def test_release_for_resolves_the_live_registry_and_the_kept_releases():
-    assert ls.current_taxonomy_version() == "4.0.0"
-    assert ls.release_for(None) is None and ls.release_for("4.0.0") is None
+    assert ls.current_taxonomy_version() == "4.1.0"
+    assert ls.release_for(None) is None and ls.release_for("4.1.0") is None
+    kept_4_0 = ls.release_for("4.0.0")  # a kept release now that 4.1.0 is live
+    assert kept_4_0 is not None and kept_4_0.version == "4.0.0"
     kept = ls.release_for("3.0.0")  # a kept release now that 3.1.0 is live
     assert kept is not None and kept.version == "3.0.0"
     release = ls.release_for(V1_0_RELEASE)

@@ -1,0 +1,82 @@
+# Seatizen Atlas segmentation subset (Zenodo 12819157 v1.0.0, 1,200 images) → RS-Benthic v1.
+#
+# The 36 category names and COCO ids are the `categories` array of segmentation_annotations.json,
+# read 2026-11-12 by an HTTP range request on
+# https://zenodo.org/api/records/12819157/files/segmentation_annotations.json/content (the file is
+# 105 MB, above the 50 MB fetch limit, so per-category polygon counts were NOT measured; only the
+# record's 34,709-polygon total is quoted from the roadmap). Names keep the file's own spelling
+# and casing (e.g. "fish", "sea cucumber", "Acropore Sub-massive").
+#
+# Rules applied: no new nodes; an ambiguous label goes to the nearest common parent (CNIDARIA, ALGAE)
+# or to 255 (`unmappable`, empty targets) with the reason. The record description lists a "Rubble"
+# class but the annotation file has `Scrap` instead; nothing in the record says Scrap is rubble, so
+# it is 255. French-origin labels ("Algae Drawn up", "Algae assembly", "Gorgon") are read by their
+# English gloss and marked approximate/coarsened accordingly; a human reviewer should confirm them.
+# WIO caveat: Acropora-vs-other hard coral is exact only for the four "Acropore *" labels.
+
+crosswalks:
+  - id: seatizen-36
+    source_schema: dataset-native
+    target_schema: rs-benthic-v1
+    description: >
+      The 36 instance-segmentation categories of the Seatizen Atlas annotated subset onto RS-Benthic v1.
+      Held-out WIO evaluation set (ROADMAP D.3); not for pool training.
+    edges:
+      # ── hard coral, Acropora × growth form ─────────────────────────
+      - { source_label: "Acropore Branched",     source_label_id: "497", targets: { taxon: HC_ACROPORA, form: CB }, fidelity: exact }
+      - { source_label: "Acropore Digitised",    source_label_id: "498", targets: { taxon: HC_ACROPORA, form: CD }, fidelity: exact }
+      - { source_label: "Acropore Sub-massive",  source_label_id: "499", targets: { taxon: HC_ACROPORA, form: CS }, fidelity: exact }
+      - { source_label: "Acropore Tabular",      source_label_id: "500", targets: { taxon: HC_ACROPORA, form: CT }, fidelity: exact }
+      # ── hard coral, non-Acropora × growth form ─────────────────────
+      - { source_label: "No acropore Branched",    source_label_id: "501", targets: { taxon: HC, form: CB }, fidelity: coarsened,
+          note: "Non-Acropora hard coral; RS-Benthic has no 'HC except Acropora' node, so the taxon is HC." }
+      - { source_label: "No acropore Encrusting",  source_label_id: "502", targets: { taxon: HC, form: CE }, fidelity: coarsened, note: "See 'No acropore Branched'." }
+      - { source_label: "No acropore Foliaceous",  source_label_id: "503", targets: { taxon: HC, form: CF }, fidelity: coarsened, note: "See 'No acropore Branched'." }
+      - { source_label: "No acropore Massive",     source_label_id: "504", targets: { taxon: HC, form: CM }, fidelity: coarsened, note: "See 'No acropore Branched'." }
+      - { source_label: "No acropore Sub massive", source_label_id: "505", targets: { taxon: HC, form: CS }, fidelity: coarsened, note: "See 'No acropore Branched'." }
+      - { source_label: "No acropore Solitary",    source_label_id: "506", targets: { taxon: HC }, fidelity: coarsened,
+          note: "Solitary coral is not the same as the mushroom (CMR) form; form left unsupervised. See 'No acropore Branched'." }
+      # ── coral, taxon unspecified or other condition ────────────────
+      - { source_label: "Living Coral",   source_label_id: "526", targets: { taxon: CNIDARIA, condition: HEALTHY }, fidelity: coarsened,
+          note: "Live coral without a type; the file also has separate Soft coral and Gorgon classes but the record does not say Living Coral excludes them, so the nearest common parent (as coralscapes-39 'other coral alive'). Abstains in benthic-coarse." }
+      - { source_label: "Bleached coral", source_label_id: "527", targets: { taxon: CNIDARIA, condition: BLEACHED }, fidelity: coarsened, note: "See 'Living Coral'." }
+      - { source_label: "Dead coral",     source_label_id: "509", targets: { taxon: HC, condition: OLD_DEAD }, fidelity: coarsened,
+          note: "Same convention as coralscapes-39 'other coral dead'. Recent vs old death and algal overgrowth are not recorded." }
+      - { source_label: "Millepore",      source_label_id: "507", targets: { taxon: MIL }, fidelity: exact, note: "Millepora (fire coral)." }
+      - { source_label: "Soft coral",     source_label_id: "524", targets: { taxon: SC }, fidelity: exact }
+      - { source_label: "Gorgon",         source_label_id: "508", targets: { taxon: SC }, fidelity: coarsened,
+          note: "Gorgonian; SC is the nearest node, the fan/whip/rod form is not recorded." }
+      # ── algae and seagrass ─────────────────────────────────────────
+      - { source_label: "Algae Limestone",  source_label_id: "520", targets: { taxon: CA }, fidelity: approximate,
+          note: "Read as calcareous / coralline algae; whether it is crustose (CCA) is not stated." }
+      - { source_label: "Algae Drawn up",   source_label_id: "521", targets: { taxon: SW }, fidelity: approximate,
+          note: "Read as erect algae (French 'dressees'); the record gives no definition." }
+      - { source_label: "Algae assembly",   source_label_id: "523", targets: { taxon: ALGAE }, fidelity: coarsened,
+          note: "Algal assemblage (turf or mixed); ambiguous, so the L1 algae parent." }
+      - { source_label: "Syringodium isoetifolium", source_label_id: "484", targets: { taxon: SG }, fidelity: coarsened,
+          note: "Seagrass species; RS-Benthic has no Syringodium node, so SG." }
+      # ── substrate and abiotic ──────────────────────────────────────
+      - { source_label: "Sand",  source_label_id: "488", targets: { taxon: SD }, fidelity: exact }
+      - { source_label: "Rock",  source_label_id: "491", targets: { taxon: RK }, fidelity: exact }
+      - { source_label: "Scrap", source_label_id: "489", targets: {}, fidelity: unmappable,
+          note: "Not rubble by assumption: the record's class table lists 'Rubble' but this file's category is 'Scrap', and the record does not equate them. 255 until the Seatizen authors or the GitHub repo confirm it." }
+      - { source_label: "Waste", source_label_id: "494", targets: { taxon: TRASH }, fidelity: exact }
+      # ── other biota ────────────────────────────────────────────────
+      - { source_label: "Sponge",         source_label_id: "512", targets: { taxon: SP }, fidelity: exact }
+      - { source_label: "Anemone",        source_label_id: "517", targets: { taxon: ANEM }, fidelity: exact }
+      - { source_label: "Clam",           source_label_id: "518", targets: { taxon: CLAM }, fidelity: exact }
+      - { source_label: "Sea urchins",    source_label_id: "513", targets: { taxon: URCH }, fidelity: exact }
+      - { source_label: "sea cucumber",   source_label_id: "482", targets: { taxon: CUKE }, fidelity: exact }
+      - { source_label: "Other starfish", source_label_id: "515", targets: { taxon: OT }, fidelity: coarsened,
+          note: "Starfish other than crown-of-thorns (Acanthaster is a separate Seatizen class, absent from this 36)." }
+      - { source_label: "fish",           source_label_id: "510", targets: { taxon: FISH }, fidelity: exact }
+      - { source_label: "turtle",         source_label_id: "1020", targets: { taxon: OT }, fidelity: coarsened,
+          note: "No turtle node; mobile non-benthic fauna goes to OT." }
+      # ── humans, equipment and annotator markers ────────────────────
+      - { source_label: "Homo sapiens",  source_label_id: "525", targets: { taxon: DIV }, fidelity: exact }
+      - { source_label: "Human object",  source_label_id: "496", targets: {}, fidelity: unmappable,
+          note: "Human-made object, not defined by the record: equipment (TWS/NON_BENTHIC) or litter (TRASH). Ambiguous, so 255." }
+      - { source_label: "Trample",       source_label_id: "493", targets: {}, fidelity: unmappable,
+          note: "Annotator marker for trampled substrate (reef damage), not a substrate class." }
+      - { source_label: "Useless",       source_label_id: "495", targets: {}, fidelity: unmappable,
+          note: "Annotator marker for unusable regions; ignore." }
