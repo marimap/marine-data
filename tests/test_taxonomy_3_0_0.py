@@ -51,15 +51,20 @@ def test_no_node_moved_and_only_the_five_bridges_were_added(manifests):
     assert not set(before["edges"]) - set(after["edges"])
 
 
-def test_the_working_tree_is_3_1_0_and_only_adds_to_the_3_0_0_release(registry, manifests):
-    """3.1.0 (v1.2.0, D3) is additive: every 3.0.0 node and edge is still there, unchanged."""
-    assert tx.load_meta(registry.root)["version"] == "3.1.0"
+def test_the_working_tree_is_4_0_0_and_only_adds_to_the_3_0_0_release_except_coralscapes_39(
+    registry, manifests
+):
+    """3.1.0 (v1.2.0, D3) was additive; 4.0.0 (L2, L12) retargets three coralscapes-39 edges and
+    nothing else: every 3.0.0 node is still there, every 3.0.0 edge too, unchanged but those."""
+    assert tx.load_meta(registry.root)["version"] == "4.0.0"
     now = tx.manifest(registry, registry.root)
     for key in ("nodes", "edges"):
         old, new = manifests[1][key], now[key]
         assert set(old) <= set(new), key  # nothing removed or renamed
         if isinstance(old, dict):
-            assert all(new[k] == v for k, v in old.items()), key  # nothing changed
+            changed = {k for k, v in old.items() if new[k] != v}  # nothing changed ...
+            allowed = RETARGETED_IN_4_0_0 if key == "edges" else set()
+            assert changed == allowed, key  # ... but the 4.0.0 retargets
 
 
 @pytest.mark.parametrize("key", sorted(BRIDGES))
@@ -92,7 +97,7 @@ def test_every_coralscapes_edge_states_its_fidelity_and_d9_is_unmapped(registry)
     assert len(edges) == 39 and all("fidelity" in e for e in edges)
     walk = registry.crosswalk("coralscapes-39")
     assert {f.value: n for f, n in walk.coverage.items() if n} == {
-        "exact": 26, "coarsened": 10, "approximate": 2, "unmappable": 1,
+        "exact": 25, "coarsened": 10, "approximate": 3, "unmappable": 1,
     }  # fmt: skip
     taxon, match, aphia, l2 = walk.resolve("unknown hard substrate")
     assert (taxon, match, aphia, l2) == (None, "unmapped", None, None)
@@ -104,7 +109,16 @@ VOCAB = json.loads((Path(__file__).parent / "data" / "label_vocab.json").read_te
 PUBLISHED = VOCAB["reefsupport/marine-data/coral-masks"]["coralscapes"]["labels"]
 V1_0_RELEASE = "2.9.0"  # v1.0 was built after 2.9.0 (2026-10-05) and before 3.0.0
 D9_LABEL = "unknown hard substrate"
-AS_PUBLISHED = r"coarse 'ABIOTIC' for 'unknown hard substrate' disagrees with the registry"
+RETARGETED_IN_4_0_0 = {
+    "coralscapes-39:background",
+    "coralscapes-39:other coral alive",
+    "coralscapes-39:other coral bleached",
+}
+# the first entry the current registry disagrees with: "other coral bleached" (4.0.0) before D9
+AS_PUBLISHED = (
+    r"coarse '(ABIOTIC|HC)' for '(unknown hard substrate|other coral bleached)' "
+    r"disagrees with the registry"
+)
 # a row stamped with a kept release (3.0.0 since 3.1.0 is live) is checked against that release
 STAMPED_3_0_0 = (
     r"coarse 'ABIOTIC' for 'unknown hard substrate' disagrees with "
@@ -119,12 +133,18 @@ def _published_row(**extra):
     return {"source": "coralscapes", "mask": mask, "class_map": class_map, **extra}
 
 
-def _rebuilt_under_3_0_0(row):
-    """The same row with only the D9 entry as a 3.0.0 build writes it: no taxon, no coarse."""
+def _rebuilt_under_3_0_0(row, *, current=True):
+    """The same row with the D9 entry and the two 4.0.0 "other coral" entries as a current build
+    writes them: no coarse. D9 has no taxon; the other two sit on CNIDARIA (soft coral included)."""
+    rebuilt = {D9_LABEL: None}
+    if current:  # a 3.0.0 build still had them on HC
+        rebuilt |= {"other coral alive": "CNIDARIA", "other coral bleached": "CNIDARIA"}
     return {
         **row,
         "class_map": [
-            {**e, "taxon_node": None, "coarse": None} if e["label_native"] == D9_LABEL else e
+            {**e, "taxon_node": rebuilt[e["label_native"]], "coarse": None}
+            if e["label_native"] in rebuilt
+            else e
             for e in row["class_map"]
         ],
     }
@@ -161,7 +181,7 @@ def test_a_row_stamped_3_0_0_with_the_old_mapping_raises():
 
 
 def test_a_row_stamped_3_0_0_passes_with_d9_unmapped():
-    row = _rebuilt_under_3_0_0(_published_row(taxonomy_version="3.0.0"))
+    row = _rebuilt_under_3_0_0(_published_row(taxonomy_version="3.0.0"), current=False)
     assert labels.remap_row(row, "benthic-coarse")["label"].shape == row["mask"].shape
 
 
@@ -190,8 +210,8 @@ def test_a_stamp_that_names_no_usable_release_raises(stamp, message):
 
 
 def test_release_for_resolves_the_live_registry_and_the_kept_releases():
-    assert ls.current_taxonomy_version() == "3.1.0"
-    assert ls.release_for(None) is None and ls.release_for("3.1.0") is None
+    assert ls.current_taxonomy_version() == "4.0.0"
+    assert ls.release_for(None) is None and ls.release_for("4.0.0") is None
     kept = ls.release_for("3.0.0")  # a kept release now that 3.1.0 is live
     assert kept is not None and kept.version == "3.0.0"
     release = ls.release_for(V1_0_RELEASE)
@@ -220,10 +240,14 @@ def test_the_2_9_0_release_file_rebuilds_every_published_v1_0_coarse_value():
     assert list(_published_coarse()) and rebuilt == []
 
 
-def test_d9_is_the_only_published_coarse_value_the_current_registry_disagrees_with():
+def test_d9_and_the_two_4_0_0_other_coral_ids_are_the_published_coarse_values_that_moved():
     differing = {
         (s, label)
         for s, label, coarse in _published_coarse()
         if ls.registry_class(s, label, "benthic-coarse") != coarse
     }
-    assert differing == {("coralscapes", D9_LABEL)}
+    assert differing == {
+        ("coralscapes", D9_LABEL),
+        ("coralscapes", "other coral alive"),  # 4.0.0: HC -> CNIDARIA (soft coral hides in it)
+        ("coralscapes", "other coral bleached"),
+    }

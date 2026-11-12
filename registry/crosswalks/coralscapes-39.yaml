@@ -6,13 +6,22 @@
 #
 # ⚠️ Read the target column and note what is NOT there: **no edge maps to SC (soft coral)
 # or any of its children.** The schema has no soft-coral row at all — not "soft coral,
-# unspecified", not "octocoral", nothing. On Caribbean reefs, where octocorals are ~24%
-# of our annotations and 47% in SEAVIEW_ATL, a model trained on this has no valid label
-# for a quarter of what it sees, and resolves it into the nearest available substrate
-# class. That is the mechanism behind ~50% "unknown hard substrate" in production.
+# unspecified", not "octocoral", nothing. Yet the upstream card (EPFL-ECEO/coralscapes) defines two
+# classes that DO contain soft coral: id 6 "all other live corals ... soft corals" and id 4 "all
+# other bleached coral, including bleached soft coral". Until taxonomy 4.0.0 both mapped to HC, so
+# soft coral was counted as hard coral (a twin-frame comparison with Coralscapes V2 puts ~41 % of
+# V1 "other coral alive" pixels at soft coral). They now map to CNIDARIA, the nearest common parent
+# of HC and SC: coarser than every benthic-coarse class, so they abstain (255), and the
+# `coral-binary` scheme counts them as CORAL through a source override (they are coral either way).
+# The bleached condition stays on the bleached id. "other coral dead" is unchanged (HC, OLD_DEAD):
+# dead coral leaves training views through the condition default, not through its taxon.
 #
-# A crosswalk cannot repair this. It can only make it visible.
-# Since taxonomy 3.0.0 (D9) "unknown hard substrate" is unmapped: it mixes bare rock with octocorals the schema cannot name, so no single target is honest.
+# "unknown hard substrate" is unmapped since taxonomy 3.0.0 (D9) because no single target is
+# honest. Upstream defines it as rocks, heavily decomposed skeletons and human-made structures
+# (it is not a soft-coral class; the earlier "mixes rock with octocorals" rationale was wrong). It
+# is not an RK edge because the bucket spans substrate, dead skeleton and artefacts.
+#
+# A crosswalk cannot repair the missing SC row. It can only make it visible.
 
 crosswalks:
   - id: coralscapes-39
@@ -27,7 +36,7 @@ crosswalks:
       - { source_label: "sand",                    targets: { taxon: SD }, fidelity: exact }
       - { source_label: "rubble",                  targets: { taxon: RB }, fidelity: exact }
       - { source_label: "unknown hard substrate",  targets: {}, fidelity: unmappable,
-          note: "Unmapped since taxonomy 3.0.0 (D9, was RK approximate). Coralscapes' dumping ground: on non-Red-Sea imagery it absorbs unmapped octocorals, so no single class is honest. Its pixels leave the class space (255 in training views)." }
+          note: "Unmapped since taxonomy 3.0.0 (D9, was RK approximate). Upstream defines it as rocks, heavily decomposed skeletons and human-made structures: a mixed bucket of substrate, dead skeleton and artefacts, so no single class is honest. Its pixels leave the class space (255 in training views)." }
       - { source_label: "algae covered substrate", targets: { taxon: DCA }, fidelity: approximate,
           note: "DCA implies dead coral beneath; the source only asserts algal cover." }
       - { source_label: "trash",                   targets: { taxon: TRASH }, fidelity: exact }
@@ -36,12 +45,16 @@ crosswalks:
       - { source_label: "human",           targets: { taxon: DIV }, fidelity: exact }
       - { source_label: "transect tools",  targets: { taxon: TWS }, fidelity: coarsened, note: "tools, no shadow; TWS is tape+wand+shadow" }
       - { source_label: "transect line",   targets: { taxon: TL }, fidelity: exact }
-      - { source_label: "background",      targets: { taxon: WC }, fidelity: exact }
+      - { source_label: "background",      targets: { taxon: WC }, fidelity: approximate,
+          note: "Upstream: too far away or too blurry to be classifiable, and includes the water surface; not only water column. Coarse views already send WC to 255." }
       - { source_label: "dark",            targets: { taxon: DRK }, fidelity: exact }
 
+      # ── coral, taxon unspecified (taxonomy 4.0.0: was HC; upstream includes soft coral) ──
+      - { source_label: "other coral alive",    targets: { taxon: CNIDARIA, condition: HEALTHY },  fidelity: coarsened,
+          note: "Upstream: all other live corals, including soft corals. CNIDARIA is the nearest common parent of HC and SC, so benthic-coarse abstains (255); coral-binary counts it as CORAL by source override. Growth form not recorded." }
+      - { source_label: "other coral bleached", targets: { taxon: CNIDARIA, condition: BLEACHED }, fidelity: coarsened,
+          note: "Upstream: all other bleached coral, including bleached soft coral. See 'other coral alive'." }
       # ── hard coral, form unspecified ────────────────────────────────
-      - { source_label: "other coral alive",    targets: { taxon: HC, condition: HEALTHY },  fidelity: coarsened, note: "Growth form not recorded." }
-      - { source_label: "other coral bleached", targets: { taxon: HC, condition: BLEACHED }, fidelity: coarsened }
       - { source_label: "other coral dead",     targets: { taxon: HC, condition: OLD_DEAD }, fidelity: coarsened }
 
       # ── hard coral × form × condition ───────────────────────────────

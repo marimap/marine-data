@@ -6,6 +6,12 @@ git. The format loosely follows [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+- **Taxonomy 4.0.0 and benthic-cover through the label scheme (L1, L2, L9, L11, L12).** Coralscapes V1 "other coral alive" and
+  "other coral bleached" move from `HC` to `CNIDARIA` (soft coral is inside them): `benthic-coarse` abstains, `coral-binary`
+  keeps `CORAL`; `background` is `approximate`; fish are 255 in `benthic-coarse`. The `benthic-cover` and `benthic-coarse`
+  task layers count mask pixels through the scheme (255 is void, dead coral is not `HC`, `ALGAE` is emitted) and give null
+  cover to `dense: false` sources. Takes effect at the next task-layer build; published configs are unchanged.
+
 ## [1.2.0] - 2026-11-01
 
 ### v1.2.0: Coralscapes V2 (published 2026-11-01)

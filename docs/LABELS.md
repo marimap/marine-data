@@ -98,8 +98,8 @@ Sources that are not part of the public release are listed by id only.
 
 | Source | Config | Annotation | Supervised classes | Mapped | Ignored |
 |---|---|---|---|---|---|
-| `coralscapes` | `coral-masks` | dense | `HC`, `MIL`, `ALGAE`, `ABIOTIC`, `OTHER_FAUNA` | 26 | 13 |
-| `coralscapes-v2` | `semseg` | dense | `HC`, `MIL`, `SC`, `ALGAE`, `ABIOTIC`, `OTHER_FAUNA` | 56 | 39 |
+| `coralscapes` | `coral-masks` | dense | `HC`, `MIL`, `ALGAE`, `ABIOTIC`, `OTHER_FAUNA` | 23 | 16 |
+| `coralscapes-v2` | `semseg` | dense | `HC`, `MIL`, `SC`, `ALGAE`, `ABIOTIC`, `OTHER_FAUNA` | 55 | 40 |
 | `reef-support-benthic-own` | `coral-masks` | partial | `HC`, `SC` | 2 | 0 |
 | `reef-support-seaview-labels` | `coral-masks` | partial | `HC`, `SC` | 2 | 0 |
 | `coralseg-ucsd-mosaics` | not public | dense | `HC`, `SC` | 2 | 1 |
@@ -135,19 +135,19 @@ Sources that are not part of the public release are listed by id only.
 
 | Source | Class (id) | Native labels |
 |---|---|---|
-| `coralscapes` | `HC` (0) | `other coral bleached`, `other coral alive`, `massive/meandering bleached`, `massive/meandering alive`, `branching bleached`, `branching alive`, `acropora alive`, `turbinaria`, `table acropora alive`, `pocillopora alive`, `meandering bleached`, `stylophora alive`, `meandering alive` |
+| `coralscapes` | `HC` (0) | `massive/meandering bleached`, `massive/meandering alive`, `branching bleached`, `branching alive`, `acropora alive`, `turbinaria`, `table acropora alive`, `pocillopora alive`, `meandering bleached`, `stylophora alive`, `meandering alive` |
 | `coralscapes` | `MIL` (1) | `millepora` |
 | `coralscapes` | `ALGAE` (3) | `algae covered substrate` |
 | `coralscapes` | `ABIOTIC` (4) | `trash`, `sand`, `rubble` |
-| `coralscapes` | `OTHER_FAUNA` (5) | `fish`, `other animal`, `clam`, `sea cucumber`, `sponge`, `anemone`, `sea urchin`, `crown of thorn` |
-| `coralscapes` | 255 (ignored) | `seagrass`, `other coral dead`, `human`, `transect tools`, `unknown hard substrate`, `background`, `dark`, `transect line`, `branching dead`, `massive/meandering dead`, `table acropora dead`, `meandering dead`, `dead clam` |
+| `coralscapes` | `OTHER_FAUNA` (5) | `other animal`, `clam`, `sea cucumber`, `sponge`, `anemone`, `sea urchin`, `crown of thorn` |
+| `coralscapes` | 255 (ignored) | `seagrass`, `other coral dead`, `other coral bleached`, `other coral alive`, `human`, `transect tools`, `fish`, `unknown hard substrate`, `background`, `dark`, `transect line`, `branching dead`, `massive/meandering dead`, `table acropora dead`, `meandering dead`, `dead clam` |
 | `coralscapes-v2` | `HC` (0) | `acropora alive`, `acropora bleached`, `brain coral alive`, `brain coral bleached`, `branching coral alive`, `branching coral bleached`, `fungiidae alive`, `fungiidae bleached`, `galaxea alive`, `galaxea bleached`, `goniopora alive`, `hard coral alive`, `hard coral bleached`, `lobophylliidae alive`, `lobophylliidae bleached`, `massive alive`, `massive bleached`, `meandering coral alive`, `meandering coral bleached`, `other coral alive`, `other coral bleached`, `pavona alive`, `pavona bleached`, `pocillopora alive`, `pocillopora bleached`, `porites alive`, `porites bleached`, `seriatopora alive`, `seriatopora bleached`, `stylophora alive`, `stylophora bleached`, `table acropora alive`, `table acropora bleached`, `thin plate/encrusting coral alive`, `thin plate/encrusting coral bleached`, `turbinaria` |
 | `coralscapes-v2` | `MIL` (1) | `millepora`, `millepora bleached` |
 | `coralscapes-v2` | `SC` (2) | `leather coral alive`, `nephtheidae alive`, `soft coral (malacalcyonacea) alive`, `soft coral (malacalcyonacea) bleached`, `xeniidae alive` |
 | `coralscapes-v2` | `ALGAE` (3) | `algae covered substrate` |
 | `coralscapes-v2` | `ABIOTIC` (4) | `rubble`, `sand`, `trash` |
-| `coralscapes-v2` | `OTHER_FAUNA` (5) | `acanthaster planci`, `anemone`, `feather worm`, `fish`, `giant clam`, `other animal`, `sea cucumber`, `sea urchin`, `sponge` |
-| `coralscapes-v2` | 255 (ignored) | `acropora dead`, `algae covered brain coral`, `algae covered branching coral`, `algae covered lobophylliidae`, `algae covered massive coral`, `algae covered pocillopora`, `algae covered porites`, `algae covered table acropora`, `background`, `brain coral dead`, `branching coral dead`, `cirrhipathes`, `dark`, `dead giant clam`, `fungiidae dead`, `galaxea dead`, `goniopora dead`, `hard coral dead`, `hard substrate`, `human`, `human-made structure`, `lobophylliidae dead`, `massive dead`, `meandering coral dead`, `millepora dead`, `other coral dead`, `pavona dead`, `pocillopora dead`, `porites dead`, `seagrass`, `seriatopora dead`, `stylophora dead`, `table acropora dead`, `thin plate/encrusting coral dead`, `transect line`, `transect tools`, `turbinaria dead`, `water column`, `water surface` |
+| `coralscapes-v2` | `OTHER_FAUNA` (5) | `acanthaster planci`, `anemone`, `feather worm`, `giant clam`, `other animal`, `sea cucumber`, `sea urchin`, `sponge` |
+| `coralscapes-v2` | 255 (ignored) | `acropora dead`, `algae covered brain coral`, `algae covered branching coral`, `algae covered lobophylliidae`, `algae covered massive coral`, `algae covered pocillopora`, `algae covered porites`, `algae covered table acropora`, `background`, `brain coral dead`, `branching coral dead`, `cirrhipathes`, `dark`, `dead giant clam`, `fish`, `fungiidae dead`, `galaxea dead`, `goniopora dead`, `hard coral dead`, `hard substrate`, `human`, `human-made structure`, `lobophylliidae dead`, `massive dead`, `meandering coral dead`, `millepora dead`, `other coral dead`, `pavona dead`, `pocillopora dead`, `porites dead`, `seagrass`, `seriatopora dead`, `stylophora dead`, `table acropora dead`, `thin plate/encrusting coral dead`, `transect line`, `transect tools`, `turbinaria dead`, `water column`, `water surface` |
 | `reef-support-benthic-own` | `HC` (0) | `Hard Coral` |
 | `reef-support-benthic-own` | `SC` (2) | `Soft Coral` |
 | `reef-support-seaview-labels` | `HC` (0) | `Hard Coral` |
@@ -213,8 +213,8 @@ Sources that are not part of the public release are listed by id only.
 ### Label policy
 
 The schemes are set up for training on several sources at once. They differ from the registry's published `coarse`
-column in exactly two ways: one default exclusion (dead coral) and a short list of overrides. Everything else follows
-the registry.
+column in exactly two ways: one default exclusion (dead coral) and a short list of overrides (plus `ignore_nodes: [FISH]`
+in `benthic-coarse`, rule 5). Everything else follows the registry.
 
 1. **Dead coral is ignored.** In `benthic-coarse` and `coral-binary`, a label whose crosswalk condition is
    `RECENTLY_DEAD` or `OLD_DEAD` (the `dead` alias) goes to 255. This covers the five dead coral classes of Coralscapes
@@ -222,8 +222,8 @@ the registry.
    coral, while the Reef Support and Seaview masks record no condition, so ignoring dead pixels avoids contradictory
    targets in joint training. Bleached coral is alive and counts as live cover in monitoring, so it stays `HC` /
    `CORAL`.
-2. **`unknown hard substrate` is ignored in every scheme.** In Coralscapes this class mixes rock with octocorals, so it
-   is neither `ABIOTIC` nor `NOT_CORAL`.
+2. **`unknown hard substrate` is ignored in every scheme.** Upstream defines this Coralscapes class as rocks, heavily
+   decomposed skeletons and human-made structures, a mixed bucket, so it is neither `ABIOTIC` nor `NOT_CORAL`.
 3. **Clear gaps are filled.** In `benthic-coarse`, `sponge` and `anemone` map to `OTHER_FAUNA`, and
    `algae covered substrate` maps to `ALGAE` (turf on dead substrate). The crosswalk places the first two at nodes
    coarser than every class, and the third on a transition node. `seagrass` stays 255 because no class matches it, and so do the non-benthic labels:
@@ -231,8 +231,14 @@ the registry.
 4. **Reef Support and Seaview masks keep `HC` and `SC` as drawn.** They record no coral condition, so their `HC` can
    include recently dead colonies. Because of rule 1, no source labels dead coral as anything else, so the sources do not
    contradict each other.
+5. **Fish are ignored in `benthic-coarse`** (`ignore_nodes: [FISH]`): fish are not benthos, so they are 255 rather
+   than `OTHER_FAUNA`. The published `coarse` column still says `OTHER_FAUNA`.
+6. **Coralscapes V1 `other coral alive` and `other coral bleached` abstain in `benthic-coarse` and are `CORAL` in
+   `coral-binary`** (taxonomy 4.0.0). Upstream says both include soft coral, so the crosswalk sends them to `CNIDARIA`,
+   the common parent of `HC` and `SC`, which is coarser than every class. `coral-binary` counts them as `CORAL` through a
+   source override (a condition exclusion still applies to it). Before 4.0.0 they were `HC`.
 
-The overrides (rules 2 and 3, and two older ones for sources whose crosswalk has no taxon edge) are set in
+The overrides (rules 2, 3 and 6, and two older ones for sources whose crosswalk has no taxon edge) are set in
 `registry/label-schemes/schemes.yaml`; the registry tasks and crosswalks are unchanged, so the published `coarse` column
 still follows the crosswalks. `Crosswalk alone` below is what the registry gives:
 
@@ -249,6 +255,8 @@ still follows the crosswalks. `Crosswalk alone` below is what the registry gives
 | `benthic-coarse` | `coralscapes-v2` | `anemone` | ignored (255) | `OTHER_FAUNA` |
 | `benthic-coarse` | `coralscapes-v2` | `algae covered substrate` | ignored (255) | `ALGAE` |
 | `coral-binary` | `coralscapes` | `unknown hard substrate` | ignored (255) | ignored (255) |
+| `coral-binary` | `coralscapes` | `other coral alive` | ignored (255) | `CORAL` |
+| `coral-binary` | `coralscapes` | `other coral bleached` | ignored (255) | `CORAL` |
 | `coral-binary` | `coralscapes-v2` | `hard substrate` | ignored (255) | ignored (255) |
 | `coral-binary` | `coralseg-ucsd-mosaics` | `Other` | ignored (255) | `NOT_CORAL` |
 | `coral-binary` | `coralscop-masks-rs` | `coral` | ignored (255) | `CORAL` |
@@ -263,7 +271,7 @@ opt-in. Only Coralscapes carries a coral condition today.
 | Scheme | Source | Condition | Default | Labels sent to 255 |
 |---|---|---|---|---|
 | `benthic-coarse` | `coralscapes` | `dead` | yes | `other coral dead`, `branching dead`, `massive/meandering dead`, `table acropora dead`, `meandering dead`, `dead clam` |
-| `benthic-coarse` | `coralscapes` | `bleached` | no | `other coral bleached`, `massive/meandering bleached`, `branching bleached`, `meandering bleached` |
+| `benthic-coarse` | `coralscapes` | `bleached` | no | `massive/meandering bleached`, `branching bleached`, `meandering bleached` |
 | `benthic-coarse` | `coralscapes-v2` | `dead` | yes | `acropora dead`, `brain coral dead`, `branching coral dead`, `dead giant clam`, `fungiidae dead`, `galaxea dead`, `goniopora dead`, `hard coral dead`, `lobophylliidae dead`, `massive dead`, `meandering coral dead`, `millepora dead`, `other coral dead`, `pavona dead`, `pocillopora dead`, `porites dead`, `seriatopora dead`, `stylophora dead`, `table acropora dead`, `thin plate/encrusting coral dead`, `turbinaria dead` |
 | `benthic-coarse` | `coralscapes-v2` | `bleached` | no | `acropora bleached`, `brain coral bleached`, `branching coral bleached`, `fungiidae bleached`, `galaxea bleached`, `hard coral bleached`, `lobophylliidae bleached`, `massive bleached`, `meandering coral bleached`, `millepora bleached`, `other coral bleached`, `pavona bleached`, `pocillopora bleached`, `porites bleached`, `seriatopora bleached`, `soft coral (malacalcyonacea) bleached`, `stylophora bleached`, `table acropora bleached`, `thin plate/encrusting coral bleached` |
 | `coral-binary` | `coralscapes` | `dead` | yes | `other coral dead`, `branching dead`, `massive/meandering dead`, `table acropora dead`, `meandering dead`, `dead clam` |
@@ -318,10 +326,10 @@ labels.lut(
 
 Unknown schemes, sources, labels and options raise instead of being skipped.
 
-**Coralscapes has no soft-coral class.** Octocorals and other soft corals are inside its `unknown hard substrate` class.
-That class is ignored by default (see the [label policy](#label-policy)), so Coralscapes supplies no `SC` examples and
-its `ABIOTIC` and `NOT_CORAL` regions do not carry soft coral that the Reef Support sources label as `SC` or `CORAL`. The
-cost is that genuinely abiotic hard substrate in Coralscapes is ignored too.
+**Coralscapes V1 has no soft-coral class.** Soft coral is inside `other coral alive` and `other coral bleached`
+(upstream: "including soft corals"). Since taxonomy 4.0.0 those classes are 255 in `benthic-coarse` (they were `HC`) and
+`CORAL` in `coral-binary`, so Coralscapes V1 supplies no `SC` examples and no longer teaches soft coral as `HC`. Use
+Coralscapes V2 for soft coral. `unknown hard substrate` is ignored too (rocks, decomposed skeletons, structures).
 
 **Seaview masks include whole-frame hard coral.** About 8 percent of the Seaview rows label the whole frame as hard coral.
 These frames are close-ups of dense coral, so their masks carry little boundary information. Weight or sample the
