@@ -5,8 +5,9 @@ request to its own ``hs.pangaea.de`` url, one at a time:
 
 * order: seeded round-robin across the datasets, so a cut at any point still covers every site;
 * pacing: >= ``MIN_INTERVAL_S`` between requests; Retry-After honoured; a 503/429 backs off
-  exponentially (10, 20, 40 ... s, capped at 10 min); after ``PAUSE_AFTER`` consecutive throttles
-  the run pauses 30 min and resumes;
+  exponentially (10, 20, 40 ... s, capped at 10 min) -- except that a ``Retry-After`` <= 60 s is
+  waited exactly (never under 1 s, no growth); after ``PAUSE_AFTER`` consecutive throttles AND no
+  success for 60 min the run pauses 30 min and resumes;
 * deadline: a callable; once it is true the run stops cleanly and every row not yet fetched is
   ``excluded`` / ``pangaea_deadline`` (resumable: a later run fetches them);
 * status goes to its OWN log (``fetch-status-<source>-perimage.jsonl`` + ledger), never to the
@@ -49,7 +50,9 @@ from .pool_fetch_resize import DISK_LOW, DiskLow, ResizeSpec, check_free
 MIN_INTERVAL_S = 1.0
 BACKOFF_BASE_S = 10.0
 BACKOFF_CAP_S = 600.0
-PAUSE_AFTER = 20  # consecutive throttled requests
+RETRY_AFTER_MAX_S = 60.0  # a Retry-After up to this is obeyed exactly (no growth)
+PAUSE_AFTER = 20  # consecutive throttled requests ...
+PAUSE_NO_SUCCESS_S = 3600.0  # ... AND no success for this long -> pause
 PAUSE_S = 1800.0
 ROW_THROTTLE_TRIES = 6  # one row is parked (fetch_failed, resumable) after this many
 SLEEP_CHUNK_S = 60.0
@@ -61,8 +64,25 @@ def perimage_name(source: str) -> str:
 
 
 def backoff(attempt: int, exc: BaseException) -> float:
+    """Retry-After <= 60 s: wait exactly that (>= 1 s), no growth. Otherwise exponential, capped."""
     asked = retry_after_of(exc)
+    if asked is not None and asked <= RETRY_AFTER_MAX_S:
+        return max(asked, MIN_INTERVAL_S)
     return float(min(asked if asked is not None else BACKOFF_BASE_S * 2**attempt, BACKOFF_CAP_S))
+
+
+class _OneShot:
+    """``http`` module proxy: one attempt per call (``slow_retries=1``), so a 503 and its
+    Retry-After reach the pacing loop here instead of ``open_url``'s own 2..120 s backoff."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def open_url(self, url: str, **kw: Any) -> Any:
+        return self._inner.open_url(url, slow_retries=1, **kw)
 
 
 def perimage_rows(
@@ -204,7 +224,13 @@ def _run(
     log = StatusLog(out, perimage_name(source))
     counter = WireCounter(max_bytes, log.wire_bytes())
     run = _Run(
-        source, out, counter, CountingHttp(counter, http_module), None, resize, min_free_bytes
+        source,
+        out,
+        counter,
+        CountingHttp(counter, _OneShot(http_module)),
+        None,
+        resize,
+        min_free_bytes,
     )
     run.log = log
     todo = [r for r in rows if not log.done(r, out)]
@@ -212,6 +238,7 @@ def _run(
     stop: tuple[str, str] | None = None
     hit_deadline = False
     consecutive = 0  # consecutive throttled requests
+    last_ok = clock()  # last success (run start counts: the 60 min window starts here)
     last = None
     try:
         if installer is not None:
@@ -231,6 +258,7 @@ def _run(
                     check_free(out, min_free_bytes)
                     run.fetch_file(row)
                     consecutive = 0
+                    last_ok = clock()
                     break
                 except DiskLow as exc:
                     stop = (DISK_LOW, str(exc))
@@ -249,7 +277,7 @@ def _run(
                     if tries >= ROW_THROTTLE_TRIES:
                         run.fail(row, f"throttled_{tries}x: {_reason(exc)}")
                         break
-                    if consecutive >= PAUSE_AFTER:
+                    if consecutive >= PAUSE_AFTER and clock() - last_ok >= PAUSE_NO_SUCCESS_S:
                         _pause(PAUSE_S, sleep, deadline)
                         consecutive = 0
                     else:

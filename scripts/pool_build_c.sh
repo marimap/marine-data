@@ -92,12 +92,15 @@ $FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
 # r17: the 26 child datasets have no allfiles.zip, so PANGAEA runs per image (paced, one at a
 # time) AFTER the zip-route process for 953063 (if one is still alive) has exited. The deadline
 # is "every other fetch exited + 6 h"; rows left are excluded `pangaea_deadline` (resumable).
-# Cap 140 GB: 261 (other caps) + 17.2 (953063, already spent) + 140 = 418 <= 420.
-ZIPPID=$(adopt download.pangaea.de "pool fetch --selection")  # the old zip-route process
+# r18: 953063 (zip route) is retried first for its 528 timed-out rows (cap 63 GB counts the 17.2 GB
+# already spent; written members are skipped), then per image. Caps (decimal GB): hf 130 + 35,
+# dataverse 28, zenodo 68, pangaea zip 63, pangaea per-image 96 = 420 <= 420.
+ZIPPID=$(adopt download.pangaea.de "pool fetch --selection")  # an old zip-route process
 launch download.pangaea.de "$LOGS/fetch-pangaea-perimage.log" \
   "while [ -n '$ZIPPID' ] && kill -0 '$ZIPPID' 2>/dev/null; do sleep 30; done; \
+$FETCH --source pangaea-roelfsema-pool --max-bytes 63GB; \
 exec $MD pool fetch-perimage --selection $OUT/selection/fetch-rows.parquet --out $OUT \
---source pangaea-roelfsema-pool --max-bytes 140GB --max-side 1024 --jpeg-quality 90 \
+--source pangaea-roelfsema-pool --max-bytes 96GB --max-side 1024 --jpeg-quality 90 \
 --min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6"
 launch dataverse.harvard.edu "$LOGS/fetch-dataverse.log" \
   "exec $FETCH --source belize-deac-pool --max-bytes 28GB"

@@ -23,16 +23,19 @@ class Resp(io.BytesIO):
 class FakeHttp:
     """``plan`` maps url -> list of outcomes consumed in order (bytes or an HTTP status int)."""
 
-    def __init__(self, plan, default=b"img"):
+    def __init__(self, plan, default=b"img", retry_after="2"):
         self.plan, self.default, self.calls = plan, default, []
+        self.retry_after, self.kws = retry_after, []
 
     def open_url(self, url, headers=None, **kw):
         self.calls.append(url)
+        self.kws.append(kw)
         seq = self.plan.get(url)
         item = seq.pop(0) if seq else self.default
         if isinstance(item, int):
             h = Message()
-            h["Retry-After"] = "2"
+            if self.retry_after is not None:
+                h["Retry-After"] = self.retry_after
             raise urllib.error.HTTPError(url, item, "x", h, None)
         return Resp(item)
 
@@ -67,9 +70,9 @@ def urls_for(rows):
     return {r.item_id: f"https://hs.pangaea.de/Images/{r.item_id}" for r in rows}
 
 
-def run(rows, tmp_path, plan=None, clock=None, **kw):
+def run(rows, tmp_path, plan=None, clock=None, retry_after="2", **kw):
     clock = clock or Clock()
-    http = FakeHttp(plan or {})
+    http = FakeHttp(plan or {}, retry_after=retry_after)
     s = fetch_perimage(
         SRC, rows, tmp_path, 10**9, http_module=http, sleep=clock.sleep, clock=clock.now, **kw
     )
@@ -109,14 +112,50 @@ def test_503_backs_off_with_retry_after_then_succeeds(tmp_path):
     assert big == [2.0, 2.0] or sum(big) >= 4  # Retry-After honoured, never shorter
 
 
-def test_20_consecutive_503_pause_30_minutes_then_resume(tmp_path):
+def test_retry_after_is_waited_exactly_without_growth(tmp_path):
+    rs = perimage_rows(sel(1), urls_for(sel(1)), ["877551"])
+    s, http, clock = run(rs, tmp_path, {rs[0].url: [503] * 5}, retry_after="2")
+    assert s["fetched"] == 1 and len(http.calls) == 6
+    assert [x for x in clock.sleeps if x > 1.5] == [2.0] * 5  # no exponential growth
+    assert all(kw.get("slow_retries") == 1 for kw in http.kws)  # open_url does not retry itself
+
+
+def test_retry_after_zero_or_one_never_below_one_second(tmp_path):
+    from marinedata.pool_fetch_perimage import backoff
+
+    for v in ("0", "1"):
+        h = Message()
+        h["Retry-After"] = v
+        assert backoff(0, urllib.error.HTTPError("u", 503, "x", h, None)) == 1.0
+
+
+def test_retry_after_above_60_falls_back_to_capped_exponential(tmp_path):
+    from marinedata.pool_fetch_perimage import backoff
+
+    h = Message()
+    h["Retry-After"] = "120"
+    assert backoff(0, urllib.error.HTTPError("u", 503, "x", h, None)) == 120.0
+    h2 = Message()
+    h2["Retry-After"] = "9999"
+    assert backoff(0, urllib.error.HTTPError("u", 503, "x", h2, None)) == 600.0
+
+
+def test_no_pause_while_a_success_is_recent(tmp_path):
     ds = ("877551", "877552", "877553", "877554")
     rs = perimage_rows(sel(1, ds), urls_for(sel(1, ds)), ds)
-    plan = {r.url: [503] * 7 for r in rs}  # each row parks after 6 tries; 20 in a row -> pause
+    plan = {r.url: [503] * 7 for r in rs}  # 24 throttles in a row, but only ~50 s without success
     s, _http, clock = run(rs, tmp_path, plan)
-    assert clock.sleeps.count(60.0) >= 30  # the pause is slept in 60 s chunks
-    assert sum(clock.sleeps) >= 1800  # the 30 min pause happened
-    assert s["failed"] >= 1
+    assert sum(clock.sleeps) < 1800 and s["failed"] == 4
+
+
+def test_20_consecutive_503_and_no_success_for_60_min_pause_30_minutes(tmp_path):
+    ds = tuple(f"8775{n}" for n in range(51, 67))
+    rs = perimage_rows(sel(1, ds), urls_for(sel(1, ds)), ds)
+    plan = {r.url: [503] * 7 for r in rs}
+    s, _http, clock = run(rs, tmp_path, plan, retry_after="60")  # 6 x 60 s per row
+    assert clock.sleeps.count(60.0) > 16 * 5  # the pause is slept in 60 s chunks
+    assert sum(clock.sleeps) >= 3600 + 1800
+    assert s["failed"] == 16
 
 
 def test_backoff_is_capped_at_ten_minutes(tmp_path):

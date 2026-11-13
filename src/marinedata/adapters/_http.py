@@ -148,6 +148,7 @@ def open_url(
     headers: dict[str, str] | None = None,
     retries: int = 4,
     timeout: int = 120,
+    slow_retries: int = SLOW_5XX_TRIES,
     _hops: int = 0,
 ) -> IO[bytes]:
     """GET ``url`` and return the open response (caller closes). 401/403 -> AccessRefused.
@@ -166,7 +167,7 @@ def open_url(
         _HARVEST_GUARD(host)  # raises PolicyMissing: no policy row, no download
     slow = is_slow_5xx_host(host)
     if slow:
-        retries = SLOW_5XX_TRIES
+        retries = slow_retries
     last: Exception | None = None
     attempt = throttled = 0
     while attempt < retries:
@@ -187,7 +188,12 @@ def open_url(
                 target = urllib.parse.urljoin(url, exc.headers["Location"])
                 exc.close()
                 return open_url(
-                    target, headers=headers, retries=retries, timeout=timeout, _hops=_hops + 1
+                    target,
+                    headers=headers,
+                    retries=retries,
+                    timeout=timeout,
+                    slow_retries=slow_retries,
+                    _hops=_hops + 1,
                 )
             if exc.code in (401, 403):
                 raise AccessRefused(url, f"HTTP {exc.code}: login/terms/gate required") from exc

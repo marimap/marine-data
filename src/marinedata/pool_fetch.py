@@ -66,6 +66,8 @@ DEADLINE_REASON = "pangaea_deadline"  # per-image run hit its deadline; resumabl
 _HTTP_404 = "HTTPError: HTTP Error 404"
 KINDS = ("file", "zip_member", "tar_member", "zip_stream", "tar_stream")
 MIN_STREAM_INTERVAL_S = 1.0
+ZIP_READ_TIMEOUT_S = 300  # socket read timeout of a streamed archive (r18; was 120)
+MAX_TIMEOUT_FAILURES = 2  # a row that timed out mid-stream is retried once, then stays failed
 CHUNK = 1 << 20
 ZIP_BATCH = 50
 MAX_MEMBER = 256 << 20
@@ -113,6 +115,8 @@ class StatusLog:
 
     def done(self, row: FetchRow, out: Path) -> bool:
         rec = self.rows.get(row.key)
+        if timeout_failures(rec) >= MAX_TIMEOUT_FAILURES:
+            return True  # timed out twice: not retried again
         return bool(
             rec
             and rec["excluded_reason"] != DEADLINE_REASON
@@ -152,6 +156,15 @@ class StatusLog:
         with self.path.open("a") as fh:
             fh.write(json.dumps(rec, sort_keys=True) + "\n")
         return rec
+
+
+def timeout_failures(rec: dict[str, Any] | None) -> int:
+    """How often this row failed on a read timeout (pre-r18 records carry no counter)."""
+    if not rec or rec["status"] != FAILED:
+        return 0
+    if "timeout_failures" in rec:
+        return int(rec["timeout_failures"])
+    return int(str(rec["excluded_reason"]).lower().startswith("timeout"))
 
 
 def _present(rec: dict[str, Any], out: Path) -> bool:
@@ -242,8 +255,8 @@ class _Run:
         self.failures = 0
         self.log.save_ledger(self.counter.used)
 
-    def fail(self, row: FetchRow, why: str) -> None:
-        self.log.add(row, FAILED, reason=why)
+    def fail(self, row: FetchRow, why: str, **extra: Any) -> None:
+        self.log.add(row, FAILED, reason=why, **extra)
 
     def unit_failed(self) -> None:
         """A whole file / zip / shard failed; many in a row means the host is the problem."""
@@ -314,7 +327,7 @@ class _Run:
             self.exclude_all(rows)
             return
         try:
-            with self.http.open_url(url) as resp:
+            with self.http.open_url(url, timeout=ZIP_READ_TIMEOUT_S) as resp:
                 body = _CappedBody(resp, self.counter, self.dataset_cap)
                 for m in stream_members(body, lambda n: resolve(n) is not None, MAX_MEMBER):
                     record(m)
@@ -330,6 +343,14 @@ class _Run:
                 if key not in seen:
                     self.log.add(r, CAP, reason=f"dataset_cap: {exc}")
             self.log.save_ledger(self.counter.used)
+            return
+        except TimeoutError as exc:  # mid-stream stall: unreached rows are retryable once
+            for key, r in wanted.items():
+                if key not in seen:
+                    n = timeout_failures(self.log.rows.get(r.key)) + 1
+                    self.fail(r, f"timeout: {_reason(exc)}", timeout_failures=n)
+            self.log.save_ledger(self.counter.used)
+            self.unit_failed()
             return
         except ZipStreamError as exc:
             for key, r in wanted.items():
