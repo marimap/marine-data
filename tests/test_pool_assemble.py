@@ -163,7 +163,16 @@ def test_cli_assemble_without_fetch_status_exits_1(tmp_path, capsys):
     from marinedata.cli import build_parser
 
     args = build_parser().parse_args(
-        ["pool", "assemble", "--pool-dir", str(tmp_path), "--metadata", str(tmp_path)]
+        [
+            "pool",
+            "assemble",
+            "--pool-dir",
+            str(tmp_path),
+            "--metadata",
+            str(tmp_path),
+            "--embedding",
+            "phash",
+        ]
     )
     assert args.func(args) == 1
     assert "pool fetch" in capsys.readouterr().err

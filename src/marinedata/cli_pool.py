@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 from .pool_fetch import fetch_source, merge_status, rows_from_table
@@ -115,7 +116,45 @@ def run_assemble(args: argparse.Namespace) -> int:
     ccfg = load_curation_config(None)
     rows = run_cascade_stage(rows, pool, ccfg.cascade)
     eval_files = sorted(Path(args.eval_images).glob("*.png")) if args.eval_images else []
-    rows, e_pool, e_eval, n_flags = run_dedup_decon(rows, pool, pcfg.ann_backend, eval_files)
+    embed_fn, embedding = None, "phash256-proxy (SSCD weights not used)"
+    min_cos = decon_cos = PROXY_COS
+    if args.embedding == "sscd":
+        from .pool_embed import SSCDWeightsError, sscd_embed_fn
+
+        if not args.weights:
+            print("pool assemble: --embedding sscd needs --weights", file=sys.stderr)
+            return 2
+        try:
+            embed_fn = sscd_embed_fn(args.weights)
+        except SSCDWeightsError as exc:
+            print(f"pool assemble: {exc}", file=sys.stderr)
+            return 1
+        embedding = f"sscd_disc_mixup (sha256 pinned, {Path(args.weights).name})"
+        min_cos, decon_cos = args.dup_min_cos, args.decon_min_cos
+    t0 = time.time()
+    rows, e_pool, e_eval, n_flags = run_dedup_decon(
+        rows, pool, pcfg.ann_backend, eval_files, embed_fn, min_cos, decon_cos
+    )
+    timing = {"dedup_decon_s": round(time.time() - t0, 1)}
+    privacy_scanned, privacy_summary = None, None
+    if args.face_weights:
+        from .gates.yunet_model import YuNetModelError, verified_model_path
+        from .pool_privacy import run_privacy_stage
+
+        try:
+            verified_model_path(args.face_weights)
+        except YuNetModelError as exc:
+            print(f"pool assemble: {exc}", file=sys.stderr)
+            return 1
+        t0 = time.time()
+        rows, privacy_scanned, privacy_summary = run_privacy_stage(
+            rows,
+            pool,
+            Path(args.face_weights),
+            Path(args.person_weights) if args.person_weights else None,
+            args.exclude_person,
+        )
+        timing["privacy_s"] = round(time.time() - t0, 1)
     digest = inputs_digest(rows)
     heldout = (
         [k.strip() for k in Path(args.heldout_keys).read_text().splitlines() if k.strip()]
@@ -127,14 +166,15 @@ def run_assemble(args: argparse.Namespace) -> int:
             {"image_sha256": f"heldout-{k}", "split": "test", "group_keys": [k]} for k in heldout
         ],
         "audits": {},
-        "privacy_scanned": None,  # not run: P6 fails honestly
+        "privacy_scanned": privacy_scanned,  # None = not run: P6 fails honestly
         "inputs_digest": digest,
         "dedup_run": {
             "ann_backend": pcfg.ann_backend,
             "inputs_digest": digest,
             "decon": True,
-            "embedding": "phash256-proxy (SSCD weights not used; SSCD stage skipped)",
-            "proxy_min_cos": PROXY_COS,
+            "embedding": embedding,
+            "min_cos": min_cos,
+            "decon_min_cos": decon_cos,
             "eval_images": len(eval_files),
         },
         "eval_ids": [p.name for p in eval_files],
@@ -143,7 +183,10 @@ def run_assemble(args: argparse.Namespace) -> int:
     np.save(pool / "eval-emb.npy", e_eval)
     write_pool_dir(pool, rows, context)
     table = per_source_table(rows)
-    print(json.dumps({"sources": table, "decon_flags": n_flags}, indent=1, sort_keys=True))
+    report = {"sources": table, "decon_flags": n_flags, "embedding": embedding, "timing": timing}
+    if privacy_summary is not None:
+        report["privacy"] = privacy_summary
+    print(json.dumps(report, indent=1, sort_keys=True))
     return 0
 
 
@@ -173,5 +216,19 @@ def add_pool_subparser(sub: argparse._SubParsersAction) -> None:
     a.add_argument("--heldout-keys", default=None, metavar="FILE", help="held-out group keys")
     a.add_argument(
         "--pool-config", default=None, metavar="YAML", help="default: registry/pool.yaml"
+    )
+    a.add_argument(
+        "--embedding",
+        choices=("sscd", "phash"),
+        required=True,
+        help="dedup/decon embedding; phash (a 256-bit proxy) only when chosen explicitly",
+    )
+    a.add_argument("--weights", default=None, metavar="PT", help="SSCD torchscript (sha256-pinned)")
+    a.add_argument("--dup-min-cos", type=float, default=0.75, help="sscd duplicate cosine floor")
+    a.add_argument("--decon-min-cos", type=float, default=0.75, help="sscd decon cosine floor")
+    a.add_argument("--face-weights", default=None, metavar="ONNX", help="YuNet: run privacy scan")
+    a.add_argument("--person-weights", default=None, metavar="DIR", help="TORCH_HOME with SSDLite")
+    a.add_argument(
+        "--exclude-person", action="store_true", help="exclude person_present rows (privacy_person)"
     )
     a.set_defaults(func=run_assemble)

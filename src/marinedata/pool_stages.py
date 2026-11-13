@@ -3,7 +3,7 @@ each returns new rows). Rows are never removed; ``excluded_reason`` says why a r
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -40,22 +40,35 @@ def run_cascade_stage(
 
 
 def run_dedup_decon(
-    rows: Sequence[dict[str, Any]], pool_dir: Path, ann_backend: str, eval_images: Sequence[Path]
+    rows: Sequence[dict[str, Any]],
+    pool_dir: Path,
+    ann_backend: str,
+    eval_images: Sequence[Path],
+    embed_fn: Callable[[Sequence[Path]], np.ndarray] | None = None,
+    min_cos: float = PROXY_COS,
+    decon_min_cos: float = PROXY_COS,
 ) -> tuple[list[dict[str, Any]], np.ndarray, np.ndarray, int]:
     """Cluster live rows (first in sorted order stays, the rest get ``dup:<cluster>``), then flag
     pool rows within the decon threshold of an eval image. Returns rows, pool and eval embeddings
-    and the number of decon flags."""
+    and the number of decon flags. ``embed_fn`` (paths -> vectors, e.g. SSCD) replaces the
+    phash proxy;
+    the thresholds then are ``min_cos`` / ``decon_min_cos`` (default: the proxy's)."""
     from .dedup.ann import AnnConfig, decon_flags, self_pairs
     from .dedup.features import features_from_path
     from .dedup.groups import dup_clusters
 
     out = [dict(r) for r in rows]
     live = [i for i, r in enumerate(out) if r["status"] == "fetched" and not r["excluded_reason"]]
-    e_pool = np.zeros((len(out), PROXY_BITS), np.float32)
-    for i in live:
-        e_pool[i] = proxy_embedding(features_from_path(pool_dir / out[i]["image_path"]).phash)
+    if embed_fn is None:
+        e_pool = np.zeros((len(out), PROXY_BITS), np.float32)
+        for i in live:
+            e_pool[i] = proxy_embedding(features_from_path(pool_dir / out[i]["image_path"]).phash)
+    else:
+        vecs = embed_fn([pool_dir / out[i]["image_path"] for i in live])
+        e_pool = np.zeros((len(out), vecs.shape[1]), np.float32)
+        e_pool[live] = vecs
     ann = AnnConfig.from_yaml(None).replace(
-        backend=ann_backend, min_cos=PROXY_COS, decon_min_cos=PROXY_COS
+        backend=ann_backend, min_cos=min_cos, decon_min_cos=decon_min_cos
     )
     shas = [out[i]["image_sha256"] for i in live]
     pairs = self_pairs(e_pool[live], ann) if len(live) > 1 else ([], [], [])
@@ -70,11 +83,12 @@ def run_dedup_decon(
             out[i]["excluded_reason"] = f"dup:{cid}"
         else:
             seen.add(cid)
-    ev = (
-        np.stack([proxy_embedding(features_from_path(p).phash) for p in eval_images])
-        if eval_images
-        else np.zeros((0, PROXY_BITS), np.float32)
-    )
+    if not eval_images:
+        ev = np.zeros((0, e_pool.shape[1]), np.float32)
+    elif embed_fn is not None:
+        ev = embed_fn(list(eval_images))
+    else:
+        ev = np.stack([proxy_embedding(features_from_path(p).phash) for p in eval_images])
     flags = decon_flags(e_pool, ev, ann, [p.name for p in eval_images]) if len(ev) else []
     for f in flags:
         r = out[f.pool_idx]
