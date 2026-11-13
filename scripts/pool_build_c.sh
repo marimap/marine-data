@@ -30,6 +30,15 @@ for f in "$OUT/selection/fetch-rows.parquet" "$OUT/metadata-r3" "$OUT/metadata-r
 done
 rm -f "$OUT/DONE" "$OUT/FAILED"
 
+# --- 0. harvest policy rows for every download host (pool fetch refuses a host without one)
+if [ ! -f "$OUT/harvest-policy.json" ]; then
+  for s in sweet-corals-pool ncrmp-pacific-pool pangaea-roelfsema-pool belize-deac-pool \
+    seatizen-sessions; do
+    "$MD" harvest policy "registry/ingest-specs/$s.yaml" --out "$OUT/harvest-policy.json" \
+      >> "$LOGS/harvest-policy.log" 2>&1 || { log "harvest policy failed for $s"; exit 2; }
+  done
+fi
+
 # --- 1. fetch: one nohup process per download host; hf runs its two sources one after the other
 FETCH="$MD pool fetch --selection $OUT/selection/fetch-rows.parquet --out $OUT \
 --max-side 1024 --jpeg-quality 90 --min-free-gb 30"
@@ -67,9 +76,18 @@ fi
 
 # --- 2. merge status, assemble (SSCD dedup/decon + privacy), build, gate
 "$PY" -c "
+import sys
+from collections import Counter
 from pathlib import Path
+import pyarrow.parquet as pq
 from marinedata.pool_fetch import merge_status
-print('merged rows:', merge_status(Path('$OUT')))" || { echo merge > "$OUT/FAILED"; exit 4; }
+print('merged rows:', merge_status(Path('$OUT')))
+rows = pq.read_table(Path('$OUT') / 'fetch-status.parquet').to_pylist()
+got = Counter(r['source_id'] for r in rows if r['status'] == 'fetched')
+srcs = {r['source_id'] for r in rows}
+print('fetched per source:', dict(got))
+sys.exit(1 if any(got[s] == 0 for s in srcs) else 0)  # a source with nothing fetched: stop
+" || { echo "merge: a source has no fetched rows" > "$OUT/FAILED"; log "nothing fetched"; exit 4; }
 
 log "assemble"
 "$MD" pool assemble --pool-dir "$OUT" \
