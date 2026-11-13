@@ -65,14 +65,58 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
+    cfg = load_curation_config(args.config)
+    seed = args.seed if args.seed is not None else cfg.seed
+    if args.html:
+        return _audit_html(args, seed)
+    if args.selection is None or args.out is None:
+        raise ValueError("audit needs --selection and --out (or --html with --pool-dir)")
     from .audit import write_audit
 
-    cfg = load_curation_config(args.config)
-    n = write_audit(
-        args.selection, args.out, args.n, args.seed if args.seed is not None else cfg.seed
-    )
+    n = write_audit(args.selection, args.out, args.n, seed)
     print(f"audit sheet: {n} rows -> {args.out}")
     return 0
+
+
+def _audit_html(args: argparse.Namespace, seed: int) -> int:
+    from ..gates.pool_config import load_pool_config
+    from ..gates.pool_load import read_rows
+    from .audit_html import write_review_pages
+    from .audit_pool import load_pool_sample, source_ids
+
+    if args.pool_dir is None or args.out_dir is None:
+        raise ValueError("audit --html needs --pool-dir and --out-dir")
+    pcfg = load_pool_config(args.pool_config)
+    sources = args.source or source_ids(read_rows(args.pool_dir))
+    for source in sources:
+        sample, n_retained = load_pool_sample(args.pool_dir, source, pcfg, seed)
+        if not sample:
+            print(f"audit: {source}: no fetched images to review", file=sys.stderr)
+            continue
+        trial = n_retained < pcfg.audit_min_source_rows
+        for path, size, count in write_review_pages(
+            args.pool_dir, sample, source, args.out_dir, pcfg, seed, trial
+        ):
+            print(
+                f"audit page: {path} ({count} images, {size / 1e6:.1f} MB"
+                f"{', TRIAL' if trial else ''})"
+            )
+    return 0
+
+
+def _cmd_audit_ingest(args: argparse.Namespace) -> int:
+    from ..gates.pool_config import load_pool_config
+    from .audit_ingest import AuditSheetError, ingest
+
+    cfg = load_curation_config(args.config)
+    seed = args.seed if args.seed is not None else cfg.seed
+    try:
+        source, res = ingest(args.tsv, args.pool_dir, load_pool_config(args.pool_config), seed)
+    except AuditSheetError as exc:
+        print(f"curate audit-ingest: refused: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps({source: res}, indent=2, sort_keys=True))
+    return 0 if res["verdict"] == "PASS" else 1
 
 
 def _guard(fn):  # type: ignore[no-untyped-def]
@@ -122,10 +166,27 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--out", type=Path, required=True)
     q.set_defaults(func=_guard(_cmd_run))
 
-    q = csub.add_parser("audit", help="TSV sample sheet for human review")
+    q = csub.add_parser("audit", help="TSV sample sheet for human review, or --html pages")
     common(q)
-    q.add_argument("--selection", type=Path, required=True)
-    q.add_argument("--out", type=Path, required=True)
+    q.add_argument("--selection", type=Path, help="selection.parquet (TSV mode)")
+    q.add_argument("--out", type=Path, help="TSV path (TSV mode)")
     q.add_argument("-n", type=int, default=200)
     q.add_argument("--seed", type=int)
+    q.add_argument(
+        "--html", action="store_true", help="blind self-contained review pages per source"
+    )
+    q.add_argument("--pool-dir", type=Path, help="assembled pool dir (--html)")
+    q.add_argument("--out-dir", type=Path, help="directory for the pages (--html)")
+    q.add_argument("--source", action="append", help="only this source (repeatable; --html)")
+    q.add_argument("--pool-config", type=Path, help="pool.yaml (default: registry/pool.yaml)")
     q.set_defaults(func=_guard(_cmd_audit))
+
+    q = csub.add_parser(
+        "audit-ingest", help="Validate + score filled review sheet(s); write pool-context audits"
+    )
+    common(q)
+    q.add_argument("tsv", type=Path, nargs="+", help="exported sheet(s) of ONE source")
+    q.add_argument("--pool-dir", type=Path, required=True)
+    q.add_argument("--seed", type=int)
+    q.add_argument("--pool-config", type=Path, help="pool.yaml (default: registry/pool.yaml)")
+    q.set_defaults(func=_guard(_cmd_audit_ingest))

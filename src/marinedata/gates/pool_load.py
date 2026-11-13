@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from .pool import PoolInputs
+from .pool_audit import sheet_hashes
 from .pool_config import PoolConfig, load_pool_config
 
 
@@ -63,6 +64,7 @@ def load_inputs(
         labelled=ctx.get("labelled", []),
         policy=policy,
         audits=ctx.get("audits", {}),
+        audit_sheets=sheet_hashes(directory, ctx.get("audits", {})),
         privacy_scanned=ctx.get("privacy_scanned"),
         dedup_run=ctx.get("dedup_run"),
         inputs_digest=ctx.get("inputs_digest"),

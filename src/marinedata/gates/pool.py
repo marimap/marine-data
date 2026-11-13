@@ -9,7 +9,8 @@ Assertions (retained rows only; a row with ``excluded_reason`` is out of the poo
   summary). A host with no row fails; D8: a reserved host blocks even CC items.
 * P3 no pool ``image_sha256`` / ``dup_cluster_id`` in a labelled val/test/ood/probe group.
 * P4 no pool group key equals a group key of a labelled eval group.
-* P5 a passing curation audit for every source with >= ``audit.min_source_rows`` rows. When no
+* P5 a passing, hash-verified (``curate audit-ingest``) curation audit for every source with
+  >= ``audit.min_source_rows`` rows. When no
   source reaches the threshold the check did not run: verdict ``not_applicable`` (reason and
   per-source counts in ``counts``), never PASS and not counted in ``checks_passed``.
 * P6 privacy scan covered every row; no ``face_identifiable`` row.
@@ -31,6 +32,7 @@ import numpy as np
 
 from ..dedup.groups import normalise_group_key, pool_keys
 from . import GateResult, finish
+from .pool_audit import audit_failure
 from .pool_caps import CAP_REGION, CAP_SOURCE, apply_caps, retained
 from .pool_config import PoolConfig
 
@@ -45,14 +47,16 @@ class PoolInputs:
     """Everything the gate checks besides the rows.
 
     ``labelled``: dicts with ``image_sha256``, ``split`` and optional ``dup_cluster_id``,
-    ``group_keys``. ``policy``: ``host -> verdict``. ``audits``: ``source -> passed``.
+    ``group_keys``. ``policy``: ``host -> verdict``. ``audits``: ``source -> audit record``
+    (``curate audit-ingest``), ``audit_sheets``: ``source -> sha256 of the stored sheet``.
     ``privacy_scanned``: rows the privacy scan covered. ``dedup_run``: ``{"ann_backend",
     "inputs_digest", "decon": bool}``. ``pool_emb`` is row-aligned with ``rows``; ``eval_emb`` is
     the labelled eval/test embeddings (``eval_ids`` names them)."""
 
     labelled: Sequence[Mapping[str, Any]] = ()
     policy: Mapping[str, str] = field(default_factory=dict)
-    audits: Mapping[str, bool] = field(default_factory=dict)
+    audits: Mapping[str, Any] = field(default_factory=dict)
+    audit_sheets: Mapping[str, str] = field(default_factory=dict)
     privacy_scanned: int | None = None
     dedup_run: Mapping[str, Any] | None = None
     inputs_digest: str | None = None
@@ -159,9 +163,15 @@ def _p5_p6(
             f"per-source rows: {dict(sorted((str(k), v) for k, v in sizes.items()))}"
         )
     for source, n in sorted(sizes.items(), key=lambda kv: str(kv[0])):
-        if n >= cfg.audit_min_source_rows and inp.audits.get(source) is not True:
-            state = "failed" if source in inp.audits else "missing"
-            out.fail("P5", f"source {source} ({n} rows): curation audit {state}")
+        if n < cfg.audit_min_source_rows:
+            continue
+        why = (
+            audit_failure(inp.audits[source], inp.audit_sheets.get(str(source)))
+            if source in inp.audits
+            else "missing"
+        )
+        if why:
+            out.fail("P5", f"source {source} ({n} rows): curation audit {why}")
     if inp.privacy_scanned is None or inp.privacy_scanned < len(rows):
         out.fail("P6", f"privacy scan covered {inp.privacy_scanned} of {len(rows)} rows")
     for r in rows:

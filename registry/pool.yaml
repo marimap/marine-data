@@ -13,6 +13,16 @@ splits:
   eval_prefixes: [ood]
 audit:
   min_source_rows: 1000 # P5: a curation audit must exist (and pass) for a source this large
+  kept_share: 0.01 # C.5 sample: this share of kept rows (seeded) ...
+  sample_min: 200 # ... at least this many ...
+  sample_max: 1000 # ... at most this many ...
+  dropped_n: 200 # ... plus this many dropped rows
+  min_precision: 0.95 # accept if kept-precision >= this (unsure excluded)
+  max_dropped_reef: 0.10 # ... and dropped-reef rate <= this (unsure excluded)
+  max_unsure_share: 0.10 # unsure above this share of the sample = FAIL (inconclusive)
+  thumb_px: 512 # review page thumbnails: longest side
+  jpeg_quality: 80
+  max_file_mb: 100 # split a review page into parts above this size
 privacy:
   fail_flags: [face_identifiable]
 dedup:

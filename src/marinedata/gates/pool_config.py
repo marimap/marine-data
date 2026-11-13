@@ -33,6 +33,16 @@ class PoolConfig:
     eval_names: tuple[str, ...] = ("val", "validation", "test", "probe")
     eval_prefixes: tuple[str, ...] = ("ood",)
     audit_min_source_rows: int = 1000
+    audit_kept_share: float = 0.01  # C.5: seeded sample = this share of kept rows ...
+    audit_sample_min: int = 200  # ... but at least this many ...
+    audit_sample_max: int = 1000  # ... and at most this many, plus
+    audit_dropped_n: int = 200  # this many dropped rows
+    audit_min_precision: float = 0.95  # kept-precision acceptance
+    audit_max_dropped_reef: float = 0.10  # dropped-reef-rate acceptance
+    audit_max_unsure_share: float = 0.10  # more unsure than this = the sheet is inconclusive
+    audit_thumb_px: int = 512
+    audit_jpeg_quality: int = 80
+    audit_max_file_mb: int = 100  # review pages are split into parts above this size
     privacy_fail_flags: tuple[str, ...] = ("face_identifiable",)
     ann_backends: tuple[str, ...] = ("exact", "ivf", "faiss", "hnsw")
     ann_backend: str = "ivf"  # the pool dedup/decon run uses this, not configs/dedup.yaml's default
@@ -75,9 +85,7 @@ class PoolConfig:
             seed=int(caps.get("seed", base.seed)),
             eval_names=tup(splits.get("eval_names"), base.eval_names),
             eval_prefixes=tup(splits.get("eval_prefixes"), base.eval_prefixes),
-            audit_min_source_rows=int(
-                doc.get("audit", {}).get("min_source_rows", base.audit_min_source_rows)
-            ),
+            **_audit_kwargs(doc.get("audit") or {}, base),
             privacy_fail_flags=tup(
                 doc.get("privacy", {}).get("fail_flags"), base.privacy_fail_flags
             ),
@@ -93,6 +101,31 @@ class PoolConfig:
             if not 0.0 < getattr(cfg, name) <= 1.0:
                 raise PoolConfigError(f"{name} must be in (0, 1], got {getattr(cfg, name)}")
         return cfg
+
+
+_AUDIT_KEYS = {
+    "min_source_rows": ("audit_min_source_rows", int),
+    "kept_share": ("audit_kept_share", float),
+    "sample_min": ("audit_sample_min", int),
+    "sample_max": ("audit_sample_max", int),
+    "dropped_n": ("audit_dropped_n", int),
+    "min_precision": ("audit_min_precision", float),
+    "max_dropped_reef": ("audit_max_dropped_reef", float),
+    "max_unsure_share": ("audit_max_unsure_share", float),
+    "thumb_px": ("audit_thumb_px", int),
+    "jpeg_quality": ("audit_jpeg_quality", int),
+    "max_file_mb": ("audit_max_file_mb", int),
+}
+
+
+def _audit_kwargs(audit: dict[str, Any], base: PoolConfig) -> dict[str, Any]:
+    extra = sorted(set(audit) - set(_AUDIT_KEYS))
+    if extra:
+        raise PoolConfigError(f"unknown pool.yaml audit keys: {extra}")
+    return {
+        field: cast(audit[key]) if key in audit else getattr(base, field)
+        for key, (field, cast) in _AUDIT_KEYS.items()
+    }
 
 
 def load_pool_config(path: Path | str | None = None) -> PoolConfig:

@@ -20,7 +20,8 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata captions template` | command | Tier A: deterministic captions for all rows | `--benthic`, `--bleaching`, `--metadata`, `--min-facts`, `--out` |
 | `marinedata check` | command | Evaluate every source against a profile | `--legal-opinion-ref`, `--profile` |
 | `marinedata curate` | group | Pretrain-pool curation: select, cascade, audit |  |
-| `marinedata curate audit` | command | TSV sample sheet for human review | `--config`, `--out`, `--seed`, `--selection` |
+| `marinedata curate audit` | command | TSV sample sheet for human review, or --html pages | `--config`, `--html`, `--out`, `--out-dir`, `--pool-config`, `--pool-dir`, `--seed`, `--selection`, `--source` |
+| `marinedata curate audit-ingest` | command | Validate + score filled review sheet(s); write pool-context audits | `--config`, `--pool-config`, `--pool-dir`, `--seed` |
 | `marinedata curate run` | command | Cheap cascade over fetched images of selected rows | `--config`, `--images-root`, `--out`, `--selection` |
 | `marinedata curate select` | command | Metadata-only selection -> selection.parquet | `--config`, `--heldout-coco`, `--heldout-keys`, `--meta`, `--no-caps`, `--out`, `--profile` |
 | `marinedata curate select-pool` | command | Cross-source pool selection over per-source metadata tables | `--config`, `--heldout-keys`, `--meta`, `--no-caps`, `--out` |

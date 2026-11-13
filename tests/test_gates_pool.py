@@ -47,6 +47,10 @@ def _emb(n: int, seed: int):
     return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
+def _ok_audits() -> dict:
+    return {s: {"verdict": "PASS", "sheet_sha256": f"h-{s}"} for s in SOURCES}
+
+
 def _inputs(rows, **kw) -> PoolInputs:
     base = {
         "labelled": [
@@ -65,6 +69,7 @@ def _inputs(rows, **kw) -> PoolInputs:
         ],
         "policy": {"media.example.org": "allowed"},
         "audits": {},
+        "audit_sheets": {s: f"h-{s}" for s in SOURCES},
         "privacy_scanned": len(rows),
         "dedup_run": {"ann_backend": "ivf", "inputs_digest": "d1", "decon": True},
         "inputs_digest": "d1",
@@ -159,8 +164,13 @@ def test_p5_big_source_without_audit_fails_then_passes_with_audit():
     rows = _rows()
     cfg = PoolConfig(audit_min_source_rows=4)
     _fail("P5", rows, cfg=cfg)
-    assert run_pool_gate(rows, _inputs(rows, audits={s: True for s in SOURCES}), cfg).passed
-    _fail("P5", rows, _inputs(rows, audits={"a": False, "b": True, "c": True}), cfg)
+    assert run_pool_gate(rows, _inputs(rows, audits=_ok_audits()), cfg).passed
+    _fail(
+        "P5",
+        rows,
+        _inputs(rows, audits={**_ok_audits(), "a": {"verdict": "FAIL", "reason": "x"}}),
+        cfg,
+    )
 
 
 def test_p5_below_threshold_is_not_applicable_not_pass():
@@ -176,7 +186,7 @@ def test_p5_above_threshold_verdicts():
     rows = _rows()
     cfg = PoolConfig(audit_min_source_rows=4)
     assert _fail("P5", rows, cfg=cfg).counts["verdict:P5"] == "FAIL"
-    ok = run_pool_gate(rows, _inputs(rows, audits={s: True for s in SOURCES}), cfg)
+    ok = run_pool_gate(rows, _inputs(rows, audits=_ok_audits()), cfg)
     assert ok.counts["verdict:P5"] == "PASS"
     assert ok.counts["checks_passed"] == 8
 

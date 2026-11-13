@@ -1,0 +1,133 @@
+"""``curate audit-ingest``: filled review sheet(s) -> pool-context ``audits`` (ROADMAP C.5 / P5)."""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from ..gates.pool_audit import sha256_file, sheet_path
+from ..gates.pool_config import PoolConfig
+from .audit_pool import KEPT, REVIEW_COLUMNS, SHEET_COLUMNS, VERDICTS, load_pool_sample
+
+
+class AuditSheetError(ValueError):
+    """The sheet cannot be ingested (partial, wrong ids, wrong source, ...). Nothing is written."""
+
+
+def read_sheets(tsvs: Sequence[Path]) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for tsv in tsvs:
+        with tsv.open(newline="") as fh:
+            reader = csv.DictReader(fh, delimiter="\t")
+            missing = [c for c in REVIEW_COLUMNS if c not in (reader.fieldnames or [])]
+            if missing:
+                raise AuditSheetError(f"{tsv}: missing columns {missing}")
+            rows += [{c: (r.get(c) or "").strip() for c in SHEET_COLUMNS} for r in reader]
+    return rows
+
+
+def _validate(rows: list[dict[str, str]], sample: list[dict[str, Any]], source: str) -> None:
+    other = sorted({r["source_id"] for r in rows if r["source_id"] != source})
+    if other:
+        raise AuditSheetError(f"sheet rows belong to other sources: {other}")
+    ids = [r["item_id"] for r in rows]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        raise AuditSheetError(f"duplicate item ids in sheet: {dup[:5]}")
+    want = {s["item_id"] for s in sample}
+    got = set(ids)
+    if got != want:
+        raise AuditSheetError(
+            f"sheet ids do not match the seeded sample for {source}: "
+            f"{len(want - got)} missing, {len(got - want)} unexpected "
+            "(same pool dir, --seed and pool config as the review pages?)"
+        )
+    blank = [r["item_id"] for r in rows if not r["verdict"]]
+    if blank:
+        raise AuditSheetError(f"partial sheet: {len(blank)} of {len(rows)} verdicts are blank")
+    bad = sorted({r["verdict"] for r in rows} - set(VERDICTS))
+    if bad:
+        raise AuditSheetError(f"verdicts must be one of {list(VERDICTS)}, got {bad}")
+    groups = {s["item_id"]: s["group"] for s in sample}
+    clash = [r["item_id"] for r in rows if r["group"] and r["group"] != groups[r["item_id"]]]
+    if clash:
+        raise AuditSheetError(f"group column disagrees with the sample for {len(clash)} rows")
+    if any(not r["reviewer"] for r in rows):
+        raise AuditSheetError("reviewer is blank on some rows")
+
+
+def score(rows: list[dict[str, str]], groups: dict[str, str], cfg: PoolConfig) -> dict[str, Any]:
+    """C.5 rule. Unsure is excluded from both rates and reported; too many unsure = FAIL."""
+
+    def reef_rate(group_is_kept: bool) -> tuple[float | None, int]:
+        sel = [r for r in rows if (groups[r["item_id"]] == KEPT) == group_is_kept]
+        decided = [r for r in sel if r["verdict"] != "unsure"]
+        reef = sum(1 for r in decided if r["verdict"] == "reef")
+        return (reef / len(decided) if decided else None), len(decided)
+
+    precision, n_kept = reef_rate(True)
+    dropped_reef, n_dropped = reef_rate(False)
+    unsure = sum(1 for r in rows if r["verdict"] == "unsure")
+    reasons = []
+    if unsure > cfg.audit_max_unsure_share * len(rows):
+        reasons.append(
+            f"unsure {unsure}/{len(rows)} exceeds {cfg.audit_max_unsure_share:.0%} of the sample"
+        )
+    if precision is None:
+        reasons.append("no decided kept rows")
+    elif precision < cfg.audit_min_precision:
+        reasons.append(f"kept-precision {precision:.3f} < {cfg.audit_min_precision}")
+    if dropped_reef is None:
+        reasons.append("no decided dropped rows")
+    elif dropped_reef > cfg.audit_max_dropped_reef:
+        reasons.append(f"dropped-reef {dropped_reef:.3f} > {cfg.audit_max_dropped_reef}")
+    return {
+        "verdict": "FAIL" if reasons else "PASS",
+        "reason": "; ".join(reasons),
+        "n": len(rows),
+        "n_kept_decided": n_kept,
+        "n_dropped_decided": n_dropped,
+        "precision": precision,
+        "dropped_reef": dropped_reef,
+        "unsure": unsure,
+    }
+
+
+def ingest(
+    tsvs: Sequence[Path], pool_dir: Path, cfg: PoolConfig, seed: int, now: datetime | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Validate, score, store the canonical sheet and update ``pool-context.json``."""
+    rows = read_sheets(tsvs)
+    sources = sorted({r["source_id"] for r in rows})
+    if len(sources) != 1:
+        raise AuditSheetError(f"a sheet must cover exactly one source, got {sources}")
+    source = sources[0]
+    sample, _ = load_pool_sample(pool_dir, source, cfg, seed)
+    _validate(rows, sample, source)
+    groups = {s["item_id"]: s["group"] for s in sample}
+    by_id = {r["item_id"]: r for r in rows}
+    canonical = [
+        {**by_id[s["item_id"]], "group": s["group"], "excluded_reason": s["excluded_reason"]}
+        for s in sample
+    ]
+    dest = sheet_path(pool_dir, source)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=SHEET_COLUMNS, delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        w.writerows(canonical)
+    result = {
+        **score(rows, groups, cfg),
+        "reviewer": "; ".join(sorted({r["reviewer"] for r in rows})),
+        "sheet_sha256": sha256_file(dest),
+        "ingested_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    ctx_path = pool_dir / "pool-context.json"
+    ctx = json.loads(ctx_path.read_text()) if ctx_path.is_file() else {}
+    audits = {**(ctx.get("audits") or {}), source: result}
+    ctx_path.write_text(json.dumps({**ctx, "audits": audits}, indent=1, sort_keys=True) + "\n")
+    return source, result
