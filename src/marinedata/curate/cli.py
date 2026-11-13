@@ -27,6 +27,26 @@ def _cmd_select(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_select_pool(args: argparse.Namespace) -> int:
+    from ..gates.pool_config import load_pool_config
+    from .pool_select import run_select_pool
+
+    cfg = load_curation_config(args.config)
+    heldout: set[str] = set()
+    for p in args.heldout_keys or []:
+        heldout |= {k.strip() for k in p.read_text().splitlines() if k.strip()}
+    summary = run_select_pool(
+        args.meta,
+        args.out,
+        cfg,
+        heldout=heldout,
+        pool_cfg=load_pool_config(),
+        apply_cap=not args.no_caps,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 1 if summary["cap_error"] else 0
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -84,6 +104,16 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--heldout-keys", type=Path, action="append", help="file of group keys")
     q.add_argument("--no-caps", action="store_true", help="skip apply_caps (recorded in summary)")
     q.set_defaults(func=_guard(_cmd_select))
+
+    q = csub.add_parser(
+        "select-pool", help="Cross-source pool selection over per-source metadata tables"
+    )
+    common(q)
+    q.add_argument("--meta", type=Path, nargs="+", required=True, help="pool metadata parquet/CSV")
+    q.add_argument("--out", type=Path, required=True, help="output dir")
+    q.add_argument("--heldout-keys", type=Path, action="append", help="file of group keys")
+    q.add_argument("--no-caps", action="store_true", help="skip apply_caps (recorded in summary)")
+    q.set_defaults(func=_guard(_cmd_select_pool))
 
     q = csub.add_parser("run", help="Cheap cascade over fetched images of selected rows")
     common(q)

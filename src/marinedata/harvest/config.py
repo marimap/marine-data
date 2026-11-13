@@ -9,7 +9,18 @@ from typing import Any
 import yaml
 
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "registry" / "harvest.yaml"
-SPEC_KEYS = frozenset({"rate_limit_rps", "policy_hosts", "on_tdm_reserved", "tier", "policy_file"})
+SPEC_KEYS = frozenset(
+    {
+        "rate_limit_rps",
+        "policy_hosts",
+        "on_tdm_reserved",
+        "tier",
+        "policy_file",
+        "route",  # D11: documented-api
+        "api_hosts",
+        "evidence_url",
+    }
+)
 ON_RESERVED = ("block-source",)
 
 
@@ -20,6 +31,7 @@ class HarvestConfig:
     burst: int = 1
     fetch_timeout_s: float = 20.0
     max_policy_bytes: int = 524288
+    api_route_max_rps: float = 1.0  # D11: ceiling for hosts reached through a documented API
     d8_block_licensed_on_reserved: bool = True
     ai_crawlers: tuple[str, ...] = ()
     x_robots_reserve_tokens: tuple[str, ...] = ("noai", "noimageai", "notrain")
@@ -51,4 +63,11 @@ def validate_spec_block(block: dict[str, Any]) -> list[str]:
         problems.append("harvest.policy_hosts must be a list of host names")
     if block.get("on_tdm_reserved", ON_RESERVED[0]) not in ON_RESERVED:
         problems.append(f"harvest.on_tdm_reserved must be one of {ON_RESERVED}")
+    if "route" in block:
+        from .api_route import route_from_harvest
+
+        try:
+            route_from_harvest(block)
+        except ValueError as exc:
+            problems.append(str(exc))
     return problems

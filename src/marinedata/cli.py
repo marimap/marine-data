@@ -21,6 +21,7 @@ from .cli_ingest_batch import add_ingest_batch_subparser
 from .cli_ingest_source import add_ingest_source_subparser
 from .cli_labelquality import add_labelquality_subparser
 from .cli_metadata import add_metadata_subparser
+from .cli_pool import add_pool_subparser
 from .cli_privacy import add_privacy_subparser
 from .cli_quality import add_quality_subparser
 from .cli_registry import add_registry_subparsers
@@ -530,6 +531,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_auth_subparser(sub)
     add_curate_subparser(sub)
+    add_pool_subparser(sub)  # r5: `pool fetch`
 
     return parser
 

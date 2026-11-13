@@ -104,7 +104,8 @@ def add_gate_parser(release_sub) -> None:
         default=None,
         metavar="DIR",
         help="pretrain-pool gate (P1-P8, caps, decon) over DIR (pool.parquet, pool-context.json, "
-        "harvest-policy.json, *-emb.npy); merged into --gates / ./GATES.json",
+        "harvest-policy.json, *-emb.npy); merged into --gates, BUILD_DIR/GATES.json or "
+        "--release-dir/GATES.json (one is required; never the cwd)",
     )
     p.add_argument(
         "--pool-config", default=None, metavar="YAML", help="default: registry/pool.yaml"
@@ -174,6 +175,17 @@ def cmd_metadata_gate(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def pool_gates_path(args: argparse.Namespace) -> Path | None:
+    """Where the pool gate's GATES.json goes: --gates, else BUILD_DIR, else --release-dir; never
+    the cwd (None when none is given)."""
+    if args.gates:
+        return Path(args.gates)
+    for base in (args.build_dir, args.release_dir):
+        if base:
+            return Path(base) / GATES_FILE
+    return None
+
+
 def cmd_pool_gate(args: argparse.Namespace) -> int:
     """``release gate --pool DIR``: the pretrain-pool gate, merged into GATES.json."""
     from .gates import merge_gates_json
@@ -188,7 +200,15 @@ def cmd_pool_gate(args: argparse.Namespace) -> int:
     except (PoolLoadError, OSError, ValueError) as exc:
         print(f"release gate --pool: {exc}", file=sys.stderr)
         return 1
-    gates = args.gates or (Path(args.build_dir) / GATES_FILE if args.build_dir else GATES_FILE)
+    gates = pool_gates_path(args)
+    if gates is None:
+        print(
+            "release gate --pool: give --release-dir DIR (or --gates FILE / BUILD_DIR); "
+            "GATES.json is never written to the current directory",
+            file=sys.stderr,
+        )
+        return 2
+    gates.parent.mkdir(parents=True, exist_ok=True)
     merge_gates_json(gates, [result])
     print(_line(result, Path(gates)))
     for text in result.failures[:10]:

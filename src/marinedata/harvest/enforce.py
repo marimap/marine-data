@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ..adapters import _http
+from .api_route import route_from_harvest
 from .config import HarvestConfig, load_config
 from .policy import (
     LICENSED,
@@ -81,6 +82,9 @@ def install_for_spec(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps([r.__dict__ for r in refusals], indent=2, sort_keys=True) + "\n")
         raise HarvestRefused(refusals)
+    route_from_harvest(
+        spec.harvest, cfg.api_route_max_rps
+    )  # D11: validates the documented-api block (rate <= 1 req/s)
     rps = float(spec.harvest.get("rate_limit_rps") or cfg.default_rps)
     limiter = HostRateLimiter(
         rps,

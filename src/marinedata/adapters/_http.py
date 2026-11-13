@@ -37,6 +37,17 @@ _HARVEST_LIMITER: Any = None
 _HARVEST_OBSERVER: Callable[[str, dict[str, str]], None] | None = None
 
 
+# r2a (D11): opt-in credentials for ONE provider. The provider callable decides per request
+# host (and per redirect hop) which headers to add; None = anonymous (the default). The
+# callable must return {} for any host it is not allowed to authenticate to.
+_AUTH_PROVIDER: Callable[[str], dict[str, str]] | None = None
+
+
+def set_auth_provider(provider: Callable[[str], dict[str, str]] | None) -> None:
+    global _AUTH_PROVIDER
+    _AUTH_PROVIDER = provider
+
+
 def set_harvest_hooks(
     guard: Callable[[str], None] | None,
     limiter: Any,
@@ -164,7 +175,8 @@ def open_url(
         if _HARVEST_LIMITER is not None:
             _HARVEST_LIMITER.acquire(host)
         try:
-            req = urllib.request.Request(url, headers=hdrs)
+            extra = _AUTH_PROVIDER(host) if _AUTH_PROVIDER is not None else {}
+            req = urllib.request.Request(url, headers={**hdrs, **extra})
             resp = _urlopen(req, timeout)
         except urllib.error.HTTPError as exc:
             if exc.code in _REDIRECT_CODES and exc.headers and exc.headers.get("Location"):

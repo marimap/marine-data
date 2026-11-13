@@ -51,6 +51,15 @@ class Profile:
 
 
 @dataclass(frozen=True)
+class TemporalThin:
+    """Per-source rule for fixed cameras without GPS (see ``thin_temporal``)."""
+
+    min_interval_min: float
+    mode: str = "temporal"
+    key: str = "camera"
+
+
+@dataclass(frozen=True)
 class CurationConfig:
     seed: int = 0
     thin: ThinConfig = field(default_factory=ThinConfig)
@@ -58,6 +67,7 @@ class CurationConfig:
     region_map: dict[str, str] = field(default_factory=dict)
     unknown_region: str = "other"
     profiles: dict[str, Profile] = field(default_factory=dict)
+    pool_thin: dict[str, TemporalThin] = field(default_factory=dict)
 
     def profile(self, name: str) -> Profile:
         if name not in self.profiles:
@@ -76,7 +86,7 @@ def _build(cls: type, raw: Any, where: str) -> Any:
 
 
 def from_dict(raw: dict[str, Any]) -> CurationConfig:
-    allowed = {"seed", "thin", "cascade", "region_map", "unknown_region", "profiles"}
+    allowed = {"seed", "thin", "cascade", "region_map", "unknown_region", "profiles", "pool_thin"}
     if set(raw) - allowed:
         raise CurationConfigError(f"unknown top-level key(s) {sorted(set(raw) - allowed)}")
     thin = _build(ThinConfig, raw.get("thin", {}), "thin")
@@ -92,6 +102,15 @@ def from_dict(raw: dict[str, Any]) -> CurationConfig:
         if prof.no_gps not in ("keep", "exclude"):
             raise CurationConfigError(f"profiles.{name}: no_gps must be keep|exclude")
         profiles[name] = prof
+    pool_thin = {}
+    for src, rule in (raw.get("pool_thin") or {}).items():
+        rule = rule.get("thin", rule) if isinstance(rule, dict) else rule
+        t = _build(TemporalThin, rule, f"pool_thin.{src}")
+        if t.mode != "temporal" or t.key != "camera" or t.min_interval_min <= 0:
+            raise CurationConfigError(
+                f"pool_thin.{src}: need mode temporal, key camera, min_interval_min > 0"
+            )
+        pool_thin[str(src)] = t
     return CurationConfig(
         seed=int(raw.get("seed", 0)),
         thin=thin,
@@ -99,6 +118,7 @@ def from_dict(raw: dict[str, Any]) -> CurationConfig:
         region_map={str(k): str(v) for k, v in (raw.get("region_map") or {}).items()},
         unknown_region=str(raw.get("unknown_region", "other")),
         profiles=profiles,
+        pool_thin=pool_thin,
     )
 
 

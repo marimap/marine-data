@@ -24,7 +24,7 @@ from collections.abc import Iterator
 
 from . import RemoteItem
 from ._http import AccessRefused, open_url
-from .pangaea import _DOI_ID, PangaeaAdapter, read_table, table_items
+from .pangaea import _DOI_ID, PangaeaAdapter, read_dataset, table_items
 
 log = logging.getLogger(__name__)
 _PAGE = 500
@@ -65,18 +65,22 @@ class PangaeaSeriesAdapter(PangaeaAdapter):
     def list_items(self) -> Iterator[RemoteItem]:
         if not hasattr(self, "_numeric_id"):
             self.resolve_version()
-        kids = self.children(self._numeric_id)
-        if not kids:  # a plain dataset, not a collection
-            yield from table_items(self._table(), self._numeric_id, self._download_base)
-            return
-        yield from self._walk(kids, depth=1)
+        found = self.children(self._numeric_id)
+        if not found:  # a plain dataset, not a collection
+            header, rows = self._dataset()
+            yield from table_items(rows, self._numeric_id, self._download_base, header=header)
+        # ``also``: further numeric ids (datasets or collections) read after the named doi
+        extra = [str(k) for k in self.params.get("also", []) if str(k) not in found]
+        kids = [*found, *extra]
+        if kids:
+            yield from self._walk(kids, depth=1)
 
     def _walk(self, kids: list[str], depth: int) -> Iterator[RemoteItem]:
         refused: AccessRefused | None = None
         read = 0
         for kid in kids:
             try:
-                rows = read_table(self._endpoint, f"10.1594/PANGAEA.{kid}")
+                header, rows = read_dataset(self._endpoint, f"10.1594/PANGAEA.{kid}")
             except AccessRefused as exc:
                 log.warning("%s: child PANGAEA.%s refused (%s); skipped", self.name, kid, exc)
                 refused = exc
@@ -89,6 +93,8 @@ class PangaeaSeriesAdapter(PangaeaAdapter):
                 yield from self._walk(grandkids, depth + 1)
                 continue
             read += 1
-            yield from table_items(rows, kid, self._download_base, key_prefix=f"{kid}/")
+            yield from table_items(
+                rows, kid, self._download_base, key_prefix=f"{kid}/", header=header
+            )
         if refused is not None and read == 0:
             raise refused

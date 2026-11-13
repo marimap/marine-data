@@ -25,7 +25,8 @@ import urllib.parse
 from collections.abc import Iterator
 from pathlib import PurePosixPath
 
-from . import BaseAdapter, RemoteItem
+from . import BaseAdapter, RemoteItem, _http
+from ._auth import PangaeaAuth
 from ._http import open_url
 
 _DOI_ID = re.compile(r"PANGAEA\.(\d+)", re.IGNORECASE)
@@ -33,8 +34,43 @@ _NAME_PREFIXES = ("IMAGE", "Binary")  # filename columns, files under <download_
 _URL_PREFIX = "URL IMAGE"  # full-URL column
 
 
-def read_table(endpoint: str, doi: str) -> list[list[str]]:
-    """The tab export as rows (header first). Raises ``HTTPError`` 400 for a collection."""
+_URI = re.compile(r"\s*\(URI:\s*(\S+?)\)\s*$")
+
+
+def parse_header(lines: list[str]) -> dict[str, str]:
+    """Licence / citation provenance from the ``/* ... */`` preamble (r2a).
+
+    ``License:`` is ``<name> (URI: <url>)``; ``Citation:`` and the free-text ``Comment:``
+    block (a licence-conflict signal: the stricter of machine field and prose wins) are kept
+    verbatim, tab-continuation lines included.
+    """
+    fields: dict[str, list[str]] = {}
+    current = None
+    for ln in lines:
+        if ln.strip() == "*/":
+            break
+        m = re.match(r"^([A-Za-z()]+):\t(.*)$", ln)
+        if m:
+            current = m.group(1)
+            fields.setdefault(current, []).append(m.group(2).strip())
+        elif current and ln.startswith("\t"):
+            fields[current].append(ln.strip())
+    out: dict[str, str] = {}
+    lic = " ".join(fields.get("License", [])).strip()
+    if lic:
+        uri = _URI.search(lic)
+        out["license"] = _URI.sub("", lic).strip()
+        if uri:
+            out["license_url"] = uri.group(1)
+    for src, dst in (("Citation", "citation"), ("Comment", "comment")):
+        text = " ".join(fields.get(src, [])).strip()
+        if text:
+            out[dst] = text
+    return out
+
+
+def read_dataset(endpoint: str, doi: str) -> tuple[dict[str, str], list[list[str]]]:
+    """``(header provenance, table rows)`` of the tab export. ``HTTPError`` 400 = a collection."""
     with open_url(f"{endpoint}/{doi}?format=textfile") as resp:
         text = resp.read().decode("utf-8", errors="replace")
     lines = text.splitlines()
@@ -42,7 +78,13 @@ def read_table(endpoint: str, doi: str) -> list[list[str]]:
         start = next(i for i, ln in enumerate(lines) if ln.strip() == "*/") + 1
     except StopIteration:
         start = 0
-    return [ln.split("\t") for ln in lines[start:] if ln.strip()]
+    rows = [ln.split("\t") for ln in lines[start:] if ln.strip()]
+    return parse_header(lines[:start]), rows
+
+
+def read_table(endpoint: str, doi: str) -> list[list[str]]:
+    """The tab export as rows (header first). Raises ``HTTPError`` 400 for a collection."""
+    return read_dataset(endpoint, doi)[1]
 
 
 def image_column(header: list[str]) -> tuple[int, str, int | None] | None:
@@ -72,13 +114,18 @@ def _is_param(header: str, prefix: str) -> bool:
 
 
 def table_items(
-    rows: list[list[str]], numeric_id: str, download_base: str, key_prefix: str = ""
+    rows: list[list[str]],
+    numeric_id: str,
+    download_base: str,
+    key_prefix: str = "",
+    header: dict[str, str] | None = None,
 ) -> Iterator[RemoteItem]:
     """One :class:`RemoteItem` per distinct image in a tab export (see module doc)."""
     found = image_column(rows[0]) if rows else None
     if found is None:
         return
     col, kind, hash_col = found
+    meta = tuple(sorted({**(header or {}), "dataset_id": f"PANGAEA.{numeric_id}"}.items()))
     seen: set[str] = set()
     for row in rows[1:]:
         value = row[col].strip() if col < len(row) else ""
@@ -95,7 +142,7 @@ def table_items(
             continue
         seen.add(key)
         md5 = row[hash_col].strip() if hash_col is not None and hash_col < len(row) else ""
-        yield RemoteItem(key=key, url=url, md5=md5 or None)
+        yield RemoteItem(key=key, url=url, md5=md5 or None, meta=meta)
 
 
 class PangaeaAdapter(BaseAdapter):
@@ -115,17 +162,29 @@ class PangaeaAdapter(BaseAdapter):
     def _doi(self) -> str:
         return str(self.params["doi"])
 
+    def _install_auth(self) -> None:
+        """``auth: token`` opts in to the bearer token (PANGAEA hosts only); default anonymous."""
+        mode = str(self.params.get("auth", "none"))
+        if mode not in ("none", "token"):
+            raise ValueError(f"{self.name} adapter: auth must be 'none' or 'token', got {mode!r}")
+        _http.set_auth_provider(PangaeaAuth() if mode == "token" else None)
+
     def resolve_version(self) -> str:
+        self._install_auth()
         m = _DOI_ID.search(self._doi)
         if not m:
             raise ValueError(f"{self.name} adapter: can't find a numeric id in doi {self._doi!r}")
         self._numeric_id = m.group(1)
         return str(self.params.get("version") or f"PANGAEA.{self._numeric_id}")
 
+    def _dataset(self) -> tuple[dict[str, str], list[list[str]]]:
+        return read_dataset(self._endpoint, self._doi)
+
     def _table(self) -> list[list[str]]:
-        return read_table(self._endpoint, self._doi)
+        return self._dataset()[1]
 
     def list_items(self) -> Iterator[RemoteItem]:
         if not hasattr(self, "_numeric_id"):
             self.resolve_version()
-        yield from table_items(self._table(), self._numeric_id, self._download_base)
+        header, rows = self._dataset()
+        yield from table_items(rows, self._numeric_id, self._download_base, header=header)

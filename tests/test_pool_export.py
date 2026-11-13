@@ -151,14 +151,61 @@ def test_location_generalised_only_when_sensitive_or_unflagged(tmp_path):
     assert (gen["lat"], gen["lon"]) == (12.3, 45.7)
 
 
-def test_attribution_non_null_one_row_per_source_and_doi(tmp_path):
+def test_attribution_non_null_and_no_source_row_duplicating_its_only_record(tmp_path):
     _, res = _build(tmp_path)
     t = pq.read_table(res.attribution).to_pylist()
-    assert len(t) == 6  # 3 sources + 3 DOIs
-    assert {r["kind"] for r in t} == {"source", "record"}
+    # each source has one DOI whose creator is the source's: the record row carries it, no twin
+    assert len(t) == 3 and {r["kind"] for r in t} == {"record"}
+    assert len({(r["source_id"], r["doi"]) for r in t}) == 3
     for r in t:
         assert r["creator"] and r["licence_id"] and r["licence_url"] and r["url"]
     assert "| a |" in (res.out_dir / "ATTRIBUTION.md").read_text()
+
+
+def test_source_row_kept_when_it_names_a_different_creator_or_several_records(tmp_path):
+    pool = tmp_path / "pool"
+    rows = _make_pool(pool)
+    lines = [json.loads(x) for x in (pool / "pool.jsonl").read_text().splitlines()]
+    for r in lines:
+        r["source_creator"], r["source_title"] = f"Org {r['source_id']}", "Collection"
+        r["source_url"] = f"https://example.org/{r['source_id']}"
+        if r["source_id"] == "a":  # a second DOI under source a
+            r["doi"] = "10.1234/a2" if r["image_sha256"] > "8" else r["doi"]
+    (pool / "pool.jsonl").write_text("\n".join(json.dumps(r) for r in lines))
+    res = build_pool_config(pool, tmp_path / "out", PoolConfig(audit_min_source_rows=1000))
+    t = pq.read_table(res.attribution).to_pylist()
+    src = [r for r in t if r["kind"] == "source"]
+    assert {r["source_id"] for r in src} >= {"b", "c"}  # creator differs from the record's
+    assert all(r["creator"] == f"Org {r['source_id']}" for r in src)
+    assert all(r["url"] == f"https://example.org/{r['source_id']}" for r in src)
+    assert len(rows) == 20
+
+
+def test_shards_land_once_under_data_pretrain_pool(tmp_path):
+    _, res = _build(tmp_path)
+    shard = res.shards[0]
+    assert shard.parent == tmp_path / "out" / "data" / "pretrain-pool"
+    assert shard.name == "train-00000-of-00001.parquet"
+    assert not (tmp_path / "out" / "data" / "pretrain-pool" / "data").exists()
+    assert json.loads((tmp_path / "out" / "POOL_EXPORT.json").read_text())["shards"] == [shard.name]
+
+
+def test_gate_pool_writes_gates_json_under_release_dir_never_cwd(tmp_path, monkeypatch):
+    from marinedata.cli import build_parser
+
+    pool, _ = _build(tmp_path)
+    cfg = tmp_path / "pool.yaml"
+    cfg.write_text("caps:\n  max_region_share: 0.6\n")
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    rel = tmp_path / "rel" / "deep"
+    argv = ["release", "gate", "--pool", str(pool), "--pool-config", str(cfg)]
+    args = build_parser().parse_args([*argv, "--release-dir", str(rel)])
+    assert args.func(args) == 0
+    assert (rel / "GATES.json").is_file() and not (cwd / "GATES.json").exists()
+    bare = build_parser().parse_args(argv)  # nowhere to write: refuse, do not fall back to cwd
+    assert bare.func(bare) == 2 and not (cwd / "GATES.json").exists()
 
 
 def test_missing_creator_raises(tmp_path):

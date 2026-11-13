@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .gates.pool_config import PoolConfig, load_pool_config
-from .gates.pool_load import read_rows
+from .gates.pool_load import PoolLoadError, read_rows
 from .hf_parquet import IMAGE, ConfigSpec, ExportRow, plan_config, write_shard
 from .metadata_release import _generalize
 
@@ -48,6 +48,7 @@ COLUMNS: tuple[tuple[str, str], ...] = (
     ("attribution", "string"),
     ("attribution_creator", "string"),
     ("attribution_title", "string"),
+    ("attribution_year", "int64"),
     ("attribution_doi", "string"),
     ("attribution_url", "string"),
     ("lat", "double"),
@@ -156,6 +157,7 @@ def export_row(pool_dir: Path, row: Mapping[str, Any]) -> ExportRow:
         "attribution": row["attribution"],
         "attribution_creator": _text(row.get("creator")),
         "attribution_title": _text(row.get("title")),
+        "attribution_year": int(row["year"]) if row.get("year") else None,
         "attribution_doi": _text(row.get("doi")),
         "attribution_url": _text(row.get("upstream_url")),
         "lat": lat,
@@ -169,27 +171,43 @@ def export_row(pool_dir: Path, row: Mapping[str, Any]) -> ExportRow:
     return ExportRow(values, file=path, file_path=path.name, file_bytes=path.stat().st_size)
 
 
-def attribution_rows(exported: Sequence[ExportRow]) -> list[dict[str, Any]]:
-    """One ``source`` row per source and one ``record`` row per (source, DOI); raises when a row
-    lacks creator, licence id, licence URL or URL. Sorted, deterministic."""
+def attribution_rows(
+    exported: Sequence[ExportRow], sources: Mapping[str, Mapping[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """One ``record`` row per (source, DOI) and one ``source`` row per source; raises when a row
+    lacks creator, licence id, licence URL or URL. ``sources`` maps source_id to the source-level
+    ``creator`` / ``title`` / ``url`` (default: the first record's values). A source whose single
+    record already carries the same creator gets no ``source`` row (it would duplicate it).
+    Sorted, deterministic."""
+    sources = sources or {}
     groups: dict[tuple[str, str, str], list[dict]] = {}
     for r in exported:
         v = r.values
         groups.setdefault((v["source_id"], "source", ""), []).append(v)
         if v["attribution_doi"]:
             groups.setdefault((v["source_id"], "record", v["attribution_doi"]), []).append(v)
+    records_of = Counter(s for (s, kind, _d) in groups if kind == "record")
     out = []
     for (source, kind, doi), vals in sorted(groups.items()):
         first = vals[0]
+        info = sources.get(source, {}) if kind == "source" else {}
+        creator = info.get("creator") or first["attribution_creator"]
+        if kind == "source" and records_of[source] == 1:
+            only = next(v for (s, k, _d), v in groups.items() if s == source and k == "record")[0]
+            if only["attribution_creator"] == creator:
+                continue
         row = {
             "source_id": source,
             "kind": kind,
             "doi": doi,
-            "creator": first["attribution_creator"],
-            "title": first["attribution_title"],
+            "creator": creator,
+            "title": info.get("title") or first["attribution_title"],
+            "year": None if kind == "source" else first.get("attribution_year"),
             "licence_id": first["licence_id"],
             "licence_url": first["licence_url"],
-            "url": first["attribution_url"] or (f"https://doi.org/{doi}" if doi else None),
+            "url": info.get("url")
+            or first["attribution_url"]
+            or (f"https://doi.org/{doi}" if doi else None),
             "attribution": first["attribution"],
             "n_images": len(vals),
         }
@@ -258,11 +276,21 @@ def build_pool_config(
     if not keep:
         raise PoolExportError("no selected rows to export")
     exported = [export_row(pool_dir, r) for r in sorted(keep, key=lambda r: r["image_sha256"])]
-    attribution = attribution_rows(exported)
+    infos: dict[str, dict[str, Any]] = {}
+    for r in keep:
+        infos.setdefault(
+            r["source_id"],
+            {
+                "creator": _text(r.get("source_creator")),
+                "title": _text(r.get("source_title")),
+                "url": _text(r.get("source_url")),
+            },
+        )
+    attribution = attribution_rows(exported, infos)
     plans = plan_config(SPEC, {SPLIT: exported})
     shards = []
     for plan in plans:
-        path = out_dir / "data" / CONFIG_ID / plan.name
+        path = out_dir / plan.name  # plan.name is already data/pretrain-pool/<shard>
         write_shard(path, SPEC, plan.rows)
         shards.append(path)
     attr_path = out_dir / "ATTRIBUTION.parquet"
@@ -290,7 +318,7 @@ def cmd_build_pool(args: Any) -> int:
     out = Path(args.out) / "releases" / args.release / CONFIG_ID
     try:
         result = build_pool_config(args.pool_dir, out)
-    except (PoolExportError, OSError, ValueError) as exc:
+    except (PoolExportError, PoolLoadError, OSError, ValueError) as exc:
         print(f"release build: {exc}", file=sys.stderr)
         return 1
     print(

@@ -1,0 +1,27 @@
+/* DATA DESCRIPTION:
+Citation:	Roelfsema, Christiaan M; Kovacs, Eva M; Markey, Katherine; Phinn, Stuart R (2022): Georeferenced photographs of benthic photoquadrats acquired over seven reefs in the Mackay to Capricorn region of the Great Barrier Reef, May, 2019 [dataset]. PANGAEA,
+Abstract:	Underwater georeferenced photo-transect surveys were conducted at different locations: in the shallow waters of the Reef Flat (0.5-2.5m) by a snorkeller, or, along a 5m depth contour of the Reef Slope by a diver. For these surveys, the snorkellers or
+	The coordinates of each photoquadrat were approximated based on the timestamp of the photoquadrat and the GPS timestamp, using custom software. Coordinates of each photoquadrat were interpolated by finding the GPS coordinates that were logged at a set time be
+	Photoquadrats were collected with the purpose of determination of the benthic composition of each photoquadrat and to subsequently use this georeferenced field data for calibration and validation of benthic habitat maps. Transect location, direction and depth
+Project(s):	GBR habitat mapping (GBR_MAP) (URI: https://www.barrierreef.org)
+Coverage:	MEDIAN LATITUDE: -21.194179 * MEDIAN LONGITUDE: 151.546771 * SOUTH-BOUND LATITUDE: -21.211746 * WEST-BOUND LONGITUDE: 151.530589 * NORTH-BOUND LATITUDE: -21.175994 * EAST-BOUND LONGITUDE: 151.582390
+	DATE/TIME START: 2019-05-26T07:37:43 * DATE/TIME END: 2019-05-26T11:52:15
+Event(s):	Mackay-Capricorn * LATITUDE: -21.109000 * LONGITUDE: 151.303000 * LOCATION: Great Barrier Reef, Australia (URI: http://en.wikipedia.org/wiki/Great_Barrier_Reef)
+Comment:	As the data is being made available publicly prior to publication, for any downloads, please provide the following information to the authours:
+	Personal details and institution
+	Provide a brief paragraph as to the intended use of the data.
+	Cite the data appropriately.
+Parameter(s):	DATE/TIME (Date/Time) * GEOCODE * PI: Roelfsema, Christiaan M 
+	File name (File name) * PI: Roelfsema, Christiaan M 
+	LATITUDE (Latitude) * GEOCODE * PI: Roelfsema, Christiaan M 
+	LONGITUDE (Longitude) * GEOCODE * PI: Roelfsema, Christiaan M 
+	Image (IMAGE) * PI: Roelfsema, Christiaan M 
+License:	Creative Commons Attribution 4.0 International (CC-BY-4.0) (URI: https://creativecommons.org/licenses/by/4.0/)
+Status:	Curation Level: Basic curation (URI: https://wiki.pangaea.de/wiki/Curation_levels)
+Size:	6662 data points
+Files:	All files referred to in data matrix can be downloaded in one go as ZIP <https://download.pangaea.de/dataset/953063/allfiles.zip> or TAR <https://download.pangaea.de/dataset/953063/allfiles.tar> (PANGAEA user account required). To download single files,
+*/
+Date/Time	File name	Latitude	Longitude	IMAGE
+2019-05-26T11:00:33	20190526_21160_S3(10).JPG	-21.18115372	151.5493089	20190526_21160_S3(10).JPG
+2019-05-26T11:06:28	20190526_21160_S3(100).JPG	-21.18100444	151.5473464	20190526_21160_S3(100).JPG
+2019-05-26T11:00:33	20190526_21160_S3(10).JPG	-21.18115372	151.5493089	20190526_21160_S3(10).JPG

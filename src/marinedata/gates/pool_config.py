@@ -19,7 +19,7 @@ class PoolConfigError(ValueError):
 class PoolConfig:
     allow_tiers: tuple[str, ...] = ("T0_OWN", "T1_PERMISSIVE")
     tdm_ok: tuple[str, ...] = ("none", "not-applicable")
-    policy_ok_verdicts: tuple[str, ...] = ("allowed",)
+    policy_ok_verdicts: tuple[str, ...] = ("allowed", "allowed-api")
     required_licence_fields: tuple[str, ...] = (
         "license",
         "license_url",

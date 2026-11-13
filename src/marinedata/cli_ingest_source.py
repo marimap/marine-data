@@ -66,6 +66,8 @@ def add_ingest_source_subparser(sub: argparse._SubParsersAction) -> None:
             "hf",
             "http",
             "zenodo",
+            "zenodo-records",
+            "dataverse",
             "bucket",
             "github",
             "fathomnet",

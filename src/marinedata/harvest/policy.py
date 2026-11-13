@@ -19,9 +19,11 @@ from typing import Any
 
 from ..checksums import DOWNLOAD_USER_AGENT
 from . import robots as rb
+from .api_route import ApiRoute
 from .config import HarvestConfig, load_config
 
 ALLOWED, RESERVED, UNKNOWN = "allowed", "reserved", "unknown"
+ALLOWED_API = "allowed-api"  # D11: documented-API route past a robots Disallow / unreadable robots
 TDM_ONLY = "T4_TDM_ONLY"
 LICENSED = "licensed"
 
@@ -66,6 +68,9 @@ class PolicyRow:
     tdmrep_policy: str | None = None
     tdm_reservation_header: str | None = None
     x_robots_tag: str | None = None
+    route: str | None = None
+    evidence_url: str | None = None
+    notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -73,7 +78,7 @@ class PolicyRow:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> PolicyRow:
         raw = dict(raw)
-        for k in ("reasons", "disallow", "allow", "ai_crawler_blocks"):
+        for k in ("reasons", "disallow", "allow", "ai_crawler_blocks", "notes"):
             raw[k] = tuple(raw.get(k) or ())
         if raw.get("ua_group") is not None:
             raw["ua_group"] = tuple(raw["ua_group"])
@@ -132,17 +137,24 @@ def _try(fetch: Fetcher, url: str) -> tuple[FetchResult | None, str | None]:
 
 
 def evaluate_host(
-    host: str, fetch: Fetcher, cfg: HarvestConfig | None = None, *, now: str | None = None
+    host: str,
+    fetch: Fetcher,
+    cfg: HarvestConfig | None = None,
+    *,
+    now: str | None = None,
+    api: ApiRoute | None = None,
 ) -> PolicyRow:
     cfg = cfg or load_config()
     reserved: list[str] = []
     unknown: list[str] = []
+    notes: list[str] = []  # D11: robots findings set aside because the API route covers the host
+    via_api = api is not None and api.covers(host)
     row = PolicyRow(host=host, fetched_at=now or _now(), verdict=UNKNOWN)
     hdrs: dict[str, str] = {}
 
     res, err = _try(fetch, f"https://{host}/robots.txt")
     if res is None:
-        unknown.append(f"robots.txt fetch failed: {err}")
+        (notes if via_api else unknown).append(f"robots.txt fetch failed: {err}")
     elif res.status == 200:
         hdrs.update(res.headers)
         text = res.body.decode("utf-8", errors="replace")
@@ -165,16 +177,17 @@ def evaluate_host(
         if blocks:
             reserved.append(f"robots Disallow / for AI crawlers {blocks}")
         if group is not None and not rb.path_allowed(group, "/"):
-            reserved.append(f"robots Disallow / for group {list(group.agents)}")
+            msg = f"robots Disallow / for group {list(group.agents)}"
+            (notes if via_api else reserved).append(msg)
     elif res.status in (404, 410):
         row = replace(row, robots_status=res.status)  # no robots.txt = no robots restriction
     else:
         row = replace(row, robots_status=res.status)
-        unknown.append(f"robots.txt HTTP {res.status}")
+        (notes if via_api else unknown).append(f"robots.txt HTTP {res.status}")
 
     res, err = _try(fetch, f"https://{host}/.well-known/tdmrep.json")
     if res is None:
-        unknown.append(f"tdmrep.json fetch failed: {err}")
+        (notes if via_api else unknown).append(f"tdmrep.json fetch failed: {err}")
     elif res.status == 200:
         hdrs.update(res.headers)
         try:
@@ -187,7 +200,7 @@ def evaluate_host(
     elif res.status in (404, 410):
         row = replace(row, tdmrep_reserved=False)
     else:
-        unknown.append(f"tdmrep.json HTTP {res.status}")
+        (notes if via_api else unknown).append(f"tdmrep.json HTTP {res.status}")
 
     # HTML <meta name="tdm-reservation"> on the landing page (absent/unreachable page is
     # not a restriction and not an unknown: robots + tdmrep already decided those).
@@ -203,7 +216,16 @@ def evaluate_host(
         x_robots_tag=hdrs.get("x-robots-tag"),
     )
     reserved += rb.headers_reserve(hdrs, cfg.x_robots_reserve_tokens)
-    verdict = RESERVED if reserved else (UNKNOWN if unknown else ALLOWED)
+    if reserved:
+        verdict = RESERVED
+    elif unknown:
+        verdict = UNKNOWN
+    else:
+        verdict = ALLOWED_API if notes else ALLOWED
+    if via_api:
+        row = replace(
+            row, route="documented-api", evidence_url=api.evidence_url, notes=tuple(notes)
+        )
     return replace(row, verdict=verdict, reasons=tuple(reserved + unknown))
 
 

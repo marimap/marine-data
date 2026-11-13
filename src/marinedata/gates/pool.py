@@ -5,7 +5,8 @@ Assertions (retained rows only; a row with ``excluded_reason`` is out of the poo
 
 * P1 licence: required licence fields non-null and ``tier`` in ``allow_tiers`` (D9: T0/T1).
 * P2 policy: ``tdm_signal`` in ``tdm_ok``; the row's download host has a harvest policy row whose
-  verdict is allowed (a host with no row fails; D8: a reserved host blocks even CC items).
+  verdict is allowed or allowed-api (D11; such hosts are listed as ``api_route_hosts`` in the
+  summary). A host with no row fails; D8: a reserved host blocks even CC items.
 * P3 no pool ``image_sha256`` / ``dup_cluster_id`` in a labelled val/test/ood/probe group.
 * P4 no pool group key equals a group key of a labelled eval group.
 * P5 a passing curation audit for every source with >= ``audit.min_source_rows`` rows.
@@ -34,6 +35,7 @@ from .pool_config import PoolConfig
 __all__ = ["CAP_REGION", "CAP_SOURCE", "NAME", "PoolInputs", "apply_caps", "run_pool_gate"]
 
 NAME = "pool"
+API_VERDICT = "allowed-api"  # D11: host reached through its documented API (listed in counts)
 
 
 @dataclass
@@ -239,4 +241,6 @@ def run_pool_gate(
     counts.update({f"excluded:{k}": v for k, v in by_reason.items()})
     for code in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
         counts[f"failed:{code}"] = out.by[code]
-    return finish(NAME, counts, out.lines)
+    hosts = {row_host(r) for r in kept}
+    api_hosts = sorted(h for h in hosts if h and inp.policy.get(h) == API_VERDICT)
+    return finish(NAME, {**counts, "api_route_hosts": api_hosts}, out.lines)
