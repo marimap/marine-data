@@ -56,6 +56,12 @@ def test_the_registry_has_exactly_the_roboflow_and_the_seaview_family():
         FAMILY: set(FORKS),
         SEAVIEW_FAMILY: set(SEAVIEW),
         "coralscapes": {"coralscapes", "coralscapes-v2"},  # v1.2.0: the V1 and V2 twins
+        # pretrain-pool views: the family keeps a pool source and its labelled parent in one
+        # split/decon group (the pool views are the only declared members)
+        "belize-deac": {"belize-deac-pool"},
+        "pangaea-roelfsema": {"pangaea-roelfsema-pool"},
+        "seatizen-atlas": {"seatizen-sessions"},
+        "sweet-corals": {"sweet-corals-pool"},
     }
 
 

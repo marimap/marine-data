@@ -23,6 +23,7 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata curate audit` | command | TSV sample sheet for human review | `--config`, `--out`, `--seed`, `--selection` |
 | `marinedata curate run` | command | Cheap cascade over fetched images of selected rows | `--config`, `--images-root`, `--out`, `--selection` |
 | `marinedata curate select` | command | Metadata-only selection -> selection.parquet | `--config`, `--heldout-coco`, `--heldout-keys`, `--meta`, `--no-caps`, `--out`, `--profile` |
+| `marinedata curate select-pool` | command | Cross-source pool selection over per-source metadata tables | `--config`, `--heldout-keys`, `--meta`, `--no-caps`, `--out` |
 | `marinedata decon` | group | Benchmark decontamination gate (S0-S5) |  |
 | `marinedata decon check` | command | Run the gate against a built release | `--benchmark-root`, `--benchmarks-yaml`, `--dedup-crop`, `--embed-cache`, `--embed-weights`, `--hf-images`, `--manifests-root`, `--out`, `--staged`, `--workers` |
 | `marinedata dedup` | group | Cross-source dedup v2 and the split-leak gate |  |
@@ -39,7 +40,7 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata export-wds` | command | WebDataset tars from the images config + label joins | `--limit-shards` |
 | `marinedata fetch` | command | Fetch a bounded verification sample | `--force`, `--limit` |
 | `marinedata harvest` | group | Harvest policy checks (robots, Content-Signal, TDMRep) |  |
-| `marinedata harvest policy` | command | Policy row per host; exit 1 if any is reserved/unknown | `--out` |
+| `marinedata harvest policy` | command | Policy row per host; exit 1 if any is reserved/unknown | `--evidence-url`, `--out`, `--route` |
 | `marinedata ingest` | command | Stage a source version into sources/<id>/<version>/ | `--out`, `--profile`, `--slice-cap-bytes`, `--workers` |
 | `marinedata ingest-batch` | command | Run ingest-source over every spec in a directory, resumably (WP-6c server Job) | `--jobs`, `--only`, `--remote`, `--stream`, `--verify-only`, `--work` |
 | `marinedata ingest-source` | command | Adapter-driven ingest of an open source to sources/<id>/<version>/ | `--dry-run`, `--fetch-only`, `--jobs`, `--limit`, `--max-images`, `--max-per-host`, `--part-jobs`, `--part-size-mib`, `--stream`, `--work` |
@@ -55,6 +56,9 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata metadata normalise` | command | Write a SampleRow-shaped normalised parquet locally | `--events`, `--limit`, `--meow`, `--out`, `--source`, `--version` |
 | `marinedata metadata resolve` | command | Resolve per-row geo/date/site/quadrat metadata (local output only) | `--cache`, `--out`, `--source`, `--version` |
 | `marinedata mirror` | command | Plan a copy into our own storage; reports what is refused and why | `--attribution`, `--target` |
+| `marinedata pool` | group | Pretrain-pool helpers |  |
+| `marinedata pool assemble` | command | fetch-status + metadata tables -> pool.parquet / pool-context.json / embeddings | `--eval-images`, `--heldout-keys`, `--metadata`, `--pool-config`, `--pool-dir` |
+| `marinedata pool fetch` | command | Download a sampled selection under a hard byte cap | `--max-bytes`, `--out`, `--selection`, `--source`, `--specs` |
 | `marinedata privacy-scan` | command | Scan HF-build image shards for identifiable faces / people (WP-5b) | `--batch-size`, `--face-weights`, `--flush-every`, `--input`, `--limit`, `--output`, `--person-weights` |
 | `marinedata quality` | command | score per-sample image quality (D9) | `--out`, `--workers` |
 | `marinedata registry` | group | Registry pointer checks against the bucket |  |
