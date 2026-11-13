@@ -9,7 +9,9 @@ Assertions (retained rows only; a row with ``excluded_reason`` is out of the poo
   summary). A host with no row fails; D8: a reserved host blocks even CC items.
 * P3 no pool ``image_sha256`` / ``dup_cluster_id`` in a labelled val/test/ood/probe group.
 * P4 no pool group key equals a group key of a labelled eval group.
-* P5 a passing curation audit for every source with >= ``audit.min_source_rows`` rows.
+* P5 a passing curation audit for every source with >= ``audit.min_source_rows`` rows. When no
+  source reaches the threshold the check did not run: verdict ``not_applicable`` (reason and
+  per-source counts in ``counts``), never PASS and not counted in ``checks_passed``.
 * P6 privacy scan covered every row; no ``face_identifiable`` row.
 * P7 dedup + decon ran at this build's inputs digest (``dedup_run``); the ANN backend is recorded;
   ``decon_flags`` pool vs labelled eval/test: a flagged pair needs an ``excluded_reason``.
@@ -146,8 +148,16 @@ def _p3_p4(rows: Sequence[Mapping[str, Any]], inp: PoolInputs, cfg: PoolConfig, 
                 out.fail("P4", f"{sha}: group key {key} equals a labelled eval group key")
 
 
-def _p5_p6(rows: Sequence[Mapping[str, Any]], inp: PoolInputs, cfg: PoolConfig, out: _Out) -> None:
+def _p5_p6(
+    rows: Sequence[Mapping[str, Any]], inp: PoolInputs, cfg: PoolConfig, out: _Out, counts: Counter
+) -> None:
     sizes = Counter(r.get("source_id") for r in rows)
+    if not any(n >= cfg.audit_min_source_rows for n in sizes.values()):
+        # No source reaches the audit threshold: the check did not run. That is not a pass.
+        counts["not_applicable:P5"] = (
+            f"no source has >= {cfg.audit_min_source_rows} retained rows; "
+            f"per-source rows: {dict(sorted((str(k), v) for k, v in sizes.items()))}"
+        )
     for source, n in sorted(sizes.items(), key=lambda kv: str(kv[0])):
         if n >= cfg.audit_min_source_rows and inp.audits.get(source) is not True:
             state = "failed" if source in inp.audits else "missing"
@@ -231,7 +241,7 @@ def run_pool_gate(
     counts["excluded"] = len(rows) - len(kept)
     _p1_p2(kept, inp, cfg, out)
     _p3_p4(kept, inp, cfg, out)
-    _p5_p6(kept, inp, cfg, out)
+    _p5_p6(kept, inp, cfg, out, counts)
     _p7(rows, inp, cfg, out, counts)
     _p8(kept, cfg, out, counts)
     by_reason: dict[str, int] = defaultdict(int)
@@ -241,6 +251,13 @@ def run_pool_gate(
     counts.update({f"excluded:{k}": v for k, v in by_reason.items()})
     for code in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
         counts[f"failed:{code}"] = out.by[code]
+    na = sorted(k.split(":")[1] for k in counts if str(k).startswith("not_applicable:"))
+    for code in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
+        counts[f"verdict:{code}"] = (
+            "not_applicable" if code in na else "FAIL" if out.by[code] else "PASS"
+        )
+    counts["checks_passed"] = sum(counts[f"verdict:P{i}"] == "PASS" for i in range(1, 9))
+    counts["checks_not_applicable"] = len(na)
     hosts = {row_host(r) for r in kept}
     api_hosts = sorted(h for h in hosts if h and inp.policy.get(h) == API_VERDICT)
     return finish(NAME, {**counts, "api_route_hosts": api_hosts}, out.lines)

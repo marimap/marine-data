@@ -211,6 +211,11 @@ def cmd_pool_gate(args: argparse.Namespace) -> int:
     gates.parent.mkdir(parents=True, exist_ok=True)
     merge_gates_json(gates, [result])
     print(_line(result, Path(gates)))
+    verdicts = {k[8:]: v for k, v in result.counts.items() if str(k).startswith("verdict:")}
+    print("  " + " ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+    for key, why in sorted(result.counts.items()):
+        if str(key).startswith("not_applicable:"):
+            print(f"  {key[15:]} not_applicable (NOT a pass): {why}")
     for text in result.failures[:10]:
         print(f"  {text}", file=sys.stderr)
     return 0 if result.passed else 1

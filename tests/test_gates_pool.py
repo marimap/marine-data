@@ -163,6 +163,24 @@ def test_p5_big_source_without_audit_fails_then_passes_with_audit():
     _fail("P5", rows, _inputs(rows, audits={"a": False, "b": True, "c": True}), cfg)
 
 
+def test_p5_below_threshold_is_not_applicable_not_pass():
+    rows = _rows()
+    result = run_pool_gate(rows, _inputs(rows), PoolConfig(audit_min_source_rows=10_000))
+    assert result.counts["verdict:P5"] == "not_applicable"
+    assert "per-source rows" in result.counts["not_applicable:P5"]
+    assert result.counts["checks_not_applicable"] == 1
+    assert result.counts["checks_passed"] == 7
+
+
+def test_p5_above_threshold_verdicts():
+    rows = _rows()
+    cfg = PoolConfig(audit_min_source_rows=4)
+    assert _fail("P5", rows, cfg=cfg).counts["verdict:P5"] == "FAIL"
+    ok = run_pool_gate(rows, _inputs(rows, audits={s: True for s in SOURCES}), cfg)
+    assert ok.counts["verdict:P5"] == "PASS"
+    assert ok.counts["checks_passed"] == 8
+
+
 def test_p6_incomplete_privacy_scan_fails():
     rows = _rows()
     _fail("P6", rows, _inputs(rows, privacy_scanned=len(rows) - 1))
