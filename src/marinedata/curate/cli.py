@@ -29,6 +29,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
 
 def _cmd_select_pool(args: argparse.Namespace) -> int:
     from ..gates.pool_config import load_pool_config
+    from .pool_plan import load_plan
     from .pool_select import run_select_pool
 
     cfg = load_curation_config(args.config)
@@ -42,6 +43,7 @@ def _cmd_select_pool(args: argparse.Namespace) -> int:
         heldout=heldout,
         pool_cfg=load_pool_config(),
         apply_cap=not args.no_caps,
+        source_max_rows=load_plan(args.plan)["source_max_rows"] if args.plan else None,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 1 if summary["cap_error"] else 0
@@ -157,6 +159,11 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--out", type=Path, required=True, help="output dir")
     q.add_argument("--heldout-keys", type=Path, action="append", help="file of group keys")
     q.add_argument("--no-caps", action="store_true", help="skip apply_caps (recorded in summary)")
+    q.add_argument(
+        "--plan",
+        type=Path,
+        help="plan yaml (registry/pool-plans/): source_max_rows per-source row caps",
+    )
     q.set_defaults(func=_guard(_cmd_select_pool))
 
     q = csub.add_parser("run", help="Cheap cascade over fetched images of selected rows")

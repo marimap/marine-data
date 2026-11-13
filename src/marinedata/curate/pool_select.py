@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -37,9 +37,12 @@ from ..dedup.groups import normalise_group_key
 from ..gates.pool_caps import PoolCapError, apply_caps
 from ..gates.pool_config import PoolConfig
 from .config import CurationConfig
+from .pool_fetch_rows import build_fetch_rows, kind_counts
+from .pool_plan import apply_source_row_caps
 from .select import _hash64, _thin, surrogate_sha
 from .thin_temporal import camera_key, parse_capture_time, thin_temporal
 
+OPTIONAL = ("datetime", "url", "member", "dataset_id")  # url/member/dataset_id feed fetch-rows
 REQUIRED = ("id", "source_id", "region", "lat", "lon", "split_group", "excluded_reason")
 
 
@@ -48,7 +51,7 @@ def _read(path: Path) -> pa.Table:
     missing = [c for c in REQUIRED if c not in table.column_names]
     if missing:
         raise KeyError(f"{path}: pool metadata table lacks column(s) {missing}")
-    optional = ["datetime"] if "datetime" in table.column_names else []
+    optional = [c for c in OPTIONAL if c in table.column_names]
     return table.select([*REQUIRED, *optional])
 
 
@@ -91,6 +94,7 @@ def select_pool_tables(
     heldout: frozenset[str] | set[str] = frozenset(),
     pool_cfg: PoolConfig | None = None,
     apply_cap: bool = True,
+    source_max_rows: Mapping[str, int] | None = None,
 ) -> tuple[pa.Table, dict[str, Any]]:
     assert_unique_ids(table)
     n = table.num_rows
@@ -142,6 +146,12 @@ def select_pool_tables(
         )
         for i, r in zip(idx, got, strict=True):
             reason[i] = r
+
+    row_cut: dict[str, int] = {}
+    if source_max_rows:  # plan file: per-source row cap, spread across split_group
+        reason, row_cut = apply_source_row_caps(
+            reason, col["source_id"], col["id"], col["split_group"], source_max_rows, cfg.seed
+        )
 
     pre_cap = list(reason)
     cap_error: str | None = None
@@ -205,6 +215,8 @@ def select_pool_tables(
         "pre_cap_by_region": dict(
             sorted(Counter(col["region"][i] for i in range(n) if pre_cap[i] is None).items())
         ),
+        "plan_source_max_rows": dict(sorted((source_max_rows or {}).items())),
+        "plan_rows_cut": dict(sorted(row_cut.items())),
         "caps": caps_note,
         "cap_error": cap_error,
         "grid_m": cfg.thin.grid_m,
@@ -221,5 +233,8 @@ def run_select_pool(
     out, summary = select_pool_tables(table, cfg, **kw)
     out_dir.mkdir(parents=True, exist_ok=True)
     pq.write_table(out, out_dir / "selection.parquet", compression="zstd")
+    rows = build_fetch_rows(table, out.column("selected").to_pylist())
+    pq.write_table(rows, out_dir / "fetch-rows.parquet", compression="zstd")
+    summary["fetch_rows"] = kind_counts(rows)
     (out_dir / "selection-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
     return summary

@@ -1,0 +1,87 @@
+"""Pool plan files (``registry/pool-plans/*.yaml``) and the per-source row cap (r13, plan C).
+
+``source_max_rows`` caps how many live rows a source may keep. The survivors are spread across
+``split_group`` (a Seatizen session, a sweet-corals site, ...) instead of taking the head of the
+table: groups are visited round-robin in a seeded order, each giving its next row in seeded order,
+until the cap is met. Every group therefore ends within one row of every other group that is not
+exhausted. Deterministic for a seed, independent of the row order of the input.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .select import _hash64
+
+CAP_REASON = "plan_cap_source_rows"
+_KNOWN = {"name", "source_max_rows"}
+
+
+def load_plan(path: Path) -> dict[str, Any]:
+    raw = yaml.safe_load(Path(path).read_text()) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: plan must be a mapping")
+    unknown = sorted(set(raw) - _KNOWN)
+    if unknown:
+        raise ValueError(f"{path}: unknown plan key(s) {unknown}")
+    caps = raw.get("source_max_rows") or {}
+    if not isinstance(caps, dict):
+        raise ValueError(f"{path}: source_max_rows must be a mapping")
+    for source, n in caps.items():
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            raise ValueError(f"{path}: source_max_rows[{source!r}] must be an integer >= 1")
+    return {"name": str(raw.get("name", Path(path).stem)), "source_max_rows": dict(caps)}
+
+
+def spread_pick(ids: Sequence[str], groups: Sequence[str | None], cap: int, seed: int) -> list[int]:
+    """Positions (into ``ids``) of at most ``cap`` rows, spread round-robin across ``groups``."""
+    if len(ids) <= cap:
+        return list(range(len(ids)))
+    by_group: dict[str, list[int]] = {}
+    for i, g in enumerate(groups):
+        by_group.setdefault(g or "", []).append(i)
+    order = sorted(by_group, key=lambda g: (_hash64(seed, "group:" + g), g))
+    queues = [
+        sorted(by_group[g], key=lambda i: (_hash64(seed, "row:" + str(ids[i])), str(ids[i])))
+        for g in order
+    ]
+    picked: list[int] = []
+    depth = 0
+    while len(picked) < cap:
+        for q in queues:
+            if depth < len(q):
+                picked.append(q[depth])
+                if len(picked) == cap:
+                    break
+        depth += 1
+    return sorted(picked)
+
+
+def apply_source_row_caps(
+    reason: list[str | None],
+    source_ids: Sequence[str],
+    ids: Sequence[Any],
+    groups: Sequence[str | None],
+    caps: Mapping[str, int],
+    seed: int,
+) -> tuple[list[str | None], dict[str, int]]:
+    """Return (new reason list, rows cut per source); ``reason`` is not mutated."""
+    out = list(reason)
+    cut: dict[str, int] = {}
+    for source in sorted(caps):
+        live = [i for i in range(len(out)) if out[i] is None and source_ids[i] == source]
+        keep = {
+            live[j]
+            for j in spread_pick(
+                [str(ids[i]) for i in live], [groups[i] for i in live], caps[source], seed
+            )
+        }
+        for i in live:
+            if i not in keep:
+                out[i] = CAP_REASON
+        cut[source] = len(live) - len(keep)
+    return out, cut

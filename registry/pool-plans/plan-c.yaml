@@ -1,0 +1,10 @@
+# Plan C (r12b option C): a smaller first release of the pretrain-pool.
+# Row caps per source, applied by `marinedata curate select-pool --plan <this file>` after thinning
+# and before the 40 % per-source / 35 % per-region shares of registry/pool.yaml (unchanged).
+# Rows beyond the cap are kept in the table with excluded_reason=plan_cap_source_rows. The rows
+# that stay are spread over split_group (session / site) round-robin, seeded -- not head-of-table.
+# A source that is not listed is uncapped.
+name: plan-c
+source_max_rows:
+  seatizen-sessions: 15000
+  sweet-corals-pool: 40000

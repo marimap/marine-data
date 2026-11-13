@@ -41,6 +41,15 @@ from .adapters.remote_zip import RemoteZip, RemoteZipError
 from .harvest.policy import HarvestRefused, PolicyMissing
 from .pool_fetch_guard import MAX_ROW_RETRIES, HostLocks, backoff_delay, host_of, is_throttle
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
+from .pool_fetch_resize import (
+    DECODE_FAILED,
+    DISK_LOW,
+    DecodeFailed,
+    DiskLow,
+    ResizeSpec,
+    check_free,
+    resize_image,
+)
 from .pool_fetch_zipstream import StreamedMember, ZipStreamError, stream_members
 
 FETCHED, FAILED, CAP, NOT_IN_SHARD = "fetched", "fetch_failed", "cap_reached", "not_in_shard"
@@ -110,6 +119,9 @@ class StatusLog:
             "bytes": extra.pop("size", 0),
             "path": extra.pop("path", ""),
         }
+        rec.update(
+            extra
+        )  # resize metadata: orig_sha256, orig_bytes, orig_width, ..., width, height
         self.rows[row.key] = rec
         self.session.add(row.key)
         with self.path.open("a") as fh:
@@ -177,16 +189,30 @@ class _Run:
         counter: WireCounter,
         http: CountingHttp,
         dataset_cap: int | None = None,
+        resize: ResizeSpec | None = None,
+        min_free_bytes: int = 0,
     ) -> None:
         self.source, self.out, self.counter, self.http = source, out, counter, http
         self.dataset_cap = dataset_cap
+        self.resize, self.min_free_bytes = resize, min_free_bytes
         self.log = StatusLog(out, source)
         self.failures = 0
         self.aborted: str | None = None
 
     def ok(self, row: FetchRow, data: bytes) -> None:
-        sha, rel = store_image(self.out, self.source, row.member, data)
-        self.log.add(row, FETCHED, sha256=sha, path=rel, size=len(data))
+        check_free(self.out, self.min_free_bytes)  # raises DiskLow before anything is written
+        meta: dict[str, Any] = {}
+        member = row.member
+        if self.resize is not None:  # raw bytes stay in memory; only the resized JPEG is stored
+            try:
+                data, meta = resize_image(data, self.resize)
+            except DecodeFailed as exc:
+                self.log.add(row, FAILED, reason=f"{DECODE_FAILED}: {exc}")
+                self.log.save_ledger(self.counter.used)
+                return
+            member = "image.jpg"
+        sha, rel = store_image(self.out, self.source, member, data)
+        self.log.add(row, FETCHED, sha256=sha, path=rel, size=len(data), **meta)
         self.failures = 0
         self.log.save_ledger(self.counter.used)
 
@@ -336,6 +362,8 @@ def fetch_source(
     *,
     installer: Installer | None = None,
     dataset_cap: int | None = None,
+    resize: ResizeSpec | None = None,
+    min_free_bytes: int = 0,
     http_module: Any = _http,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
@@ -348,7 +376,16 @@ def fetch_source(
     rows = list(rows)
     with HostLocks(out, {host_of(r.url) for r in rows}):
         return _fetch_locked(
-            source, rows, out, max_bytes, installer, http_module, sleep, dataset_cap
+            source,
+            rows,
+            out,
+            max_bytes,
+            installer,
+            http_module,
+            sleep,
+            dataset_cap,
+            resize,
+            min_free_bytes,
         )
 
 
@@ -361,10 +398,20 @@ def _fetch_locked(
     http_module: Any,
     sleep: Callable[[float], None],
     dataset_cap: int | None = None,
+    resize: ResizeSpec | None = None,
+    min_free_bytes: int = 0,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     counter = WireCounter(max_bytes, StatusLog(out, source).wire_bytes())
-    run = _Run(source, out, counter, CountingHttp(counter, http_module), dataset_cap)
+    run = _Run(
+        source,
+        out,
+        counter,
+        CountingHttp(counter, http_module),
+        dataset_cap,
+        resize,
+        min_free_bytes,
+    )
     todo = [r for r in rows if not run.log.done(r, out)]
     start_used = counter.used
     stop: tuple[str, str] | None = None  # (status, reason) applied to every row left over
@@ -381,7 +428,10 @@ def _fetch_locked(
                     sleep(MIN_STREAM_INTERVAL_S)  # one archive at a time, >= 1 s apart
                 streamed = True
             try:
+                check_free(out, min_free_bytes)
                 _with_backoff(run, kind, url, pending, sleep)
+            except DiskLow as exc:
+                stop = (DISK_LOW, str(exc))
             except CapReached as exc:
                 stop = (CAP, str(exc))
             except HarvestRefused as exc:
@@ -414,6 +464,7 @@ def _fetch_locked(
         "fetched": status.count(FETCHED),
         "failed": status.count(FAILED),
         "cap_reached": status.count(CAP),
+        "disk_low": status.count(DISK_LOW),
         "not_in_shard": status.count(NOT_IN_SHARD),
         "not_in_zip": status.count(NOT_IN_ZIP),
         "wire_bytes": counter.used,
@@ -434,7 +485,11 @@ def merge_status(out: Path) -> int:
     recs.sort(key=lambda r: (r["source_id"], r["item_id"], r["member"]))
     fields = ["source_id", "item_id", "member", "url", "status", "excluded_reason"]
     fields += ["image_sha256", "bytes", "path"]
-    table = pa.table({f: [r[f] for r in recs] for f in fields}) if recs else pa.table({})
+    resized = ["orig_sha256", "orig_bytes", "orig_width", "orig_height", "width", "height"]
+    cols = {f: [r[f] for r in recs] for f in fields}
+    for f in resized:  # null for rows fetched without --max-side
+        cols[f] = [r.get(f) for r in recs]
+    table = pa.table(cols) if recs else pa.table({})
     pq.write_table(table, out / "fetch-status.parquet")
     return len(recs)
 

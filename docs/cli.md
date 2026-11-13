@@ -24,7 +24,7 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata curate audit-ingest` | command | Validate + score filled review sheet(s); write pool-context audits | `--config`, `--pool-config`, `--pool-dir`, `--seed` |
 | `marinedata curate run` | command | Cheap cascade over fetched images of selected rows | `--config`, `--images-root`, `--out`, `--selection` |
 | `marinedata curate select` | command | Metadata-only selection -> selection.parquet | `--config`, `--heldout-coco`, `--heldout-keys`, `--meta`, `--no-caps`, `--out`, `--profile` |
-| `marinedata curate select-pool` | command | Cross-source pool selection over per-source metadata tables | `--config`, `--heldout-keys`, `--meta`, `--no-caps`, `--out` |
+| `marinedata curate select-pool` | command | Cross-source pool selection over per-source metadata tables | `--config`, `--heldout-keys`, `--meta`, `--no-caps`, `--out`, `--plan` |
 | `marinedata decon` | group | Benchmark decontamination gate (S0-S5) |  |
 | `marinedata decon check` | command | Run the gate against a built release | `--benchmark-root`, `--benchmarks-yaml`, `--dedup-crop`, `--embed-cache`, `--embed-weights`, `--hf-images`, `--manifests-root`, `--out`, `--staged`, `--workers` |
 | `marinedata dedup` | group | Cross-source dedup v2 and the split-leak gate |  |
@@ -59,7 +59,7 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata mirror` | command | Plan a copy into our own storage; reports what is refused and why | `--attribution`, `--target` |
 | `marinedata pool` | group | Pretrain-pool helpers |  |
 | `marinedata pool assemble` | command | fetch-status + metadata tables -> pool.parquet / pool-context.json / embeddings | `--decon-min-cos`, `--dup-min-cos`, `--embedding`, `--eval-images`, `--exclude-person`, `--face-weights`, `--heldout-keys`, `--metadata`, `--person-weights`, `--pool-config`, `--pool-dir`, `--weights` |
-| `marinedata pool fetch` | command | Download a sampled selection under a hard byte cap | `--max-bytes`, `--max-bytes-per-dataset`, `--out`, `--selection`, `--source`, `--specs` |
+| `marinedata pool fetch` | command | Download a sampled selection under a hard byte cap | `--jpeg-quality`, `--max-bytes`, `--max-bytes-per-dataset`, `--max-side`, `--min-free-gb`, `--out`, `--selection`, `--source`, `--specs` |
 | `marinedata privacy-scan` | command | Scan HF-build image shards for identifiable faces / people (WP-5b) | `--batch-size`, `--face-weights`, `--flush-every`, `--input`, `--limit`, `--output`, `--person-weights` |
 | `marinedata quality` | command | score per-sample image quality (D9) | `--out`, `--workers` |
 | `marinedata registry` | group | Registry pointer checks against the bucket |  |

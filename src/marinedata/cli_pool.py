@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .pool_fetch import fetch_source, merge_status, rows_from_table
 from .pool_fetch_guard import HostLocked
+from .pool_fetch_resize import ResizeSpec
 
 _UNITS = {"": 1, "K": 10**3, "M": 10**6, "G": 10**9}
 
@@ -53,6 +54,7 @@ def run_fetch(args: argparse.Namespace) -> int:
         return 2
     sources = sorted({r.source_id for r in rows})
     installer = make_installer(Path(args.specs), out)
+    resize = ResizeSpec(args.max_side, args.jpeg_quality) if args.max_side else None
     try:
         summaries = [
             fetch_source(
@@ -62,6 +64,8 @@ def run_fetch(args: argparse.Namespace) -> int:
                 args.max_bytes,
                 installer=installer,
                 dataset_cap=args.max_bytes_per_dataset,
+                resize=resize,
+                min_free_bytes=int(args.min_free_gb * 1e9),
             )
             for s in sources
         ]
@@ -71,7 +75,11 @@ def run_fetch(args: argparse.Namespace) -> int:
     merge_status(out)
     for s in summaries:
         print(json.dumps(s, sort_keys=True))
-    return 0 if all(s["failed"] == 0 and s["cap_reached"] == 0 for s in summaries) else 1
+    return (
+        0
+        if all(s["failed"] == 0 and s["cap_reached"] == 0 and s["disk_low"] == 0 for s in summaries)
+        else 1
+    )
 
 
 def run_assemble(args: argparse.Namespace) -> int:
@@ -207,6 +215,20 @@ def add_pool_subparser(sub: argparse._SubParsersAction) -> None:
         type=parse_bytes,
         default=None,
         help="wire-byte cap for one streamed zip_stream archive (rows left: cap_reached)",
+    )
+    q.add_argument(
+        "--max-side",
+        type=int,
+        default=None,
+        help="resize on fetch: long side <= N px (never upscaled), RGB JPEG, EXIF stripped; "
+        "the raw bytes are never written",
+    )
+    q.add_argument("--jpeg-quality", type=int, default=90, help="JPEG quality with --max-side")
+    q.add_argument(
+        "--min-free-gb",
+        type=float,
+        default=30.0,
+        help="stop (status disk_low, resumable) when free space on --out's volume is below this",
     )
     q.add_argument("--source", action="append", help="only this source_id (repeatable)")
     q.add_argument("--specs", default="registry/ingest-specs", help="ingest spec directory")
