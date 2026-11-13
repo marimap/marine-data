@@ -1,11 +1,12 @@
-"""Recall window for the paced PANGAEA per-image fetch (r19).
+"""Recall window for the paced PANGAEA per-image fetch (r19, r20).
 
 A 503 from ``hs.pangaea.de`` is a "Please wait..." page with Retry-After 2-7 s: the file looks
 to be staged and comes online later. Instead of retrying the same file, a 503'd row goes to a
-revisit queue (eligible after ``max(Retry-After, 60 s)``) and the next row is asked for, with at
-most ``window`` rows waiting. Pacing is global: >= ``MIN_INTERVAL_S`` between any two requests,
-and a Retry-After pauses every request for that long. A row still 503 ``GIVE_UP_S`` after its
-first 503 is ``excluded`` / ``pangaea_unavailable`` (resumable) and its slot is freed.
+revisit queue (eligible after ``max(Retry-After, revisit_after)``, default 600 s) and the next
+row is asked for, with at most ``window`` rows waiting. Pacing is global: >= ``MIN_INTERVAL_S``
+between any two requests, and a Retry-After pauses every request for that long. A row still
+503 ``GIVE_UP_S`` after its first 503 is ``excluded`` / ``pangaea_unavailable`` (resumable) and
+its slot is freed.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from .pool_fetch_io import CapReached
 from .pool_fetch_resize import DISK_LOW, DiskLow, check_free
 
 MIN_INTERVAL_S = 1.0
-REVISIT_MIN_S = 60.0
+REVISIT_AFTER_S = 600.0  # r20: a parked file needs ~8 min to be staged (r19 median 485 s)
 GIVE_UP_S = 1800.0
 RETRY_AFTER_MAX_S = 60.0
 BACKOFF_BASE_S = 10.0
@@ -63,6 +64,7 @@ def run_window(
     sleep: Callable[[float], None],
     clock: Callable[[], float],
     retry_after_of: Callable[[BaseException], float | None],
+    revisit_after: float = REVISIT_AFTER_S,
 ) -> tuple[tuple[str, str] | None, bool, WindowStats]:
     """-> (stop, hit_deadline, stats). Rows neither fetched nor failed are left for the caller."""
     stats = WindowStats()
@@ -135,7 +137,7 @@ def run_window(
                 gap_s, consecutive = PAUSE_S, 0
             resume_at = last + gap_s
             first = w.first if w else last
-            waiting[row.key] = _Wait(row, first, last + max(ask or 0.0, REVISIT_MIN_S), tries)
+            waiting[row.key] = _Wait(row, first, last + max(ask or 0.0, revisit_after), tries)
         else:
             stats.ok += 1
             consecutive = 0

@@ -30,6 +30,7 @@ Every row ends with a status and, unless fetched, an ``excluded_reason`` -- none
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -46,6 +47,7 @@ from .adapters.remote_zip import RemoteZip, RemoteZipError
 from .harvest.policy import HarvestRefused, PolicyMissing
 from .pool_fetch_guard import MAX_ROW_RETRIES, HostLocks, backoff_delay, host_of, is_throttle
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
+from .pool_fetch_ledger import ledger_flush
 from .pool_fetch_resize import (
     DECODE_FAILED,
     DISK_LOW,
@@ -63,6 +65,7 @@ NOT_IN_ZIP = "not_in_zip"
 EXCLUDED = "excluded"  # a recorded excluded_reason, nothing to fetch (the zip does not exist)
 NO_ZIP_REASON = "pangaea_no_allfiles_zip"
 DEADLINE_REASON = "pangaea_deadline"  # per-image run hit its deadline; resumable (not "done")
+STREAM_DROPPED_REASON = "stream_dropped"  # zip stream died mid-read; not re-streamed (r20)
 UNAVAILABLE_REASON = "pangaea_unavailable"  # still 503 after 30 min (recall window); resumable
 RESUMABLE_REASONS = (DEADLINE_REASON, UNAVAILABLE_REASON)
 _HTTP_404 = "HTTPError: HTTP Error 404"
@@ -354,6 +357,16 @@ class _Run:
             self.log.save_ledger(self.counter.used)
             self.unit_failed()
             return
+        except (http.client.HTTPException, ConnectionError, ValueError) as exc:
+            # IncompleteRead / bad chunk framing / reset: the stream dropped. The unreached rows are
+            # excluded (a re-stream can cost up to 63 GB for ~0.1 % of the pool), not retried.
+            for key, r in wanted.items():
+                if key not in seen:
+                    self.log.add(
+                        r, EXCLUDED, reason=f"{STREAM_DROPPED_REASON}: {_reason(exc)}"[:200]
+                    )
+            self.log.save_ledger(self.counter.used)
+            return
         except ZipStreamError as exc:
             for key, r in wanted.items():
                 if key not in seen:
@@ -560,6 +573,8 @@ def _fetch_locked(
     stop: tuple[str, str] | None = None  # (status, reason) applied to every row left over
     streamed = False  # a zip_stream request was made (spacing)
     zip_read = False  # an archive was actually read (stop rule)
+    flush = ledger_flush(run.log, counter)
+    flush.__enter__()
     try:
         if installer is not None:
             installer(source)
@@ -610,6 +625,8 @@ def _fetch_locked(
                 run.unit_failed()
     except (HarvestRefused, PolicyMissing) as exc:  # installer: nothing may be requested
         stop = (FAILED, f"harvest_blocked: {_reason(exc)}")
+    finally:
+        flush.__exit__(None, None, None)
     for r in [r for r in todo if r.key not in run.log.session]:
         if stop:
             run.log.add(r, stop[0], reason=stop[1])

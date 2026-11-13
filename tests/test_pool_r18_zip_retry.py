@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import zipfile
@@ -123,3 +124,25 @@ def test_early_stop_closes_the_connection_after_the_last_wanted_member(tmp_path)
     http = Http([body])
     s = fetch_source(SRC, rows(NAMES[:2]), tmp_path, 10**9, http_module=http, sleep=lambda s: None)
     assert s["fetched"] == 2 and body.maxpos < len(buf.getvalue()) // 2  # the rest is never read
+
+
+class DroppingBody(Body):
+    def read(self, n: int = -1) -> bytes:
+        if self.tell() >= self.fail_after:
+            raise http.client.IncompleteRead(b"x", 100)
+        return super().read(min(n, self.fail_after - self.tell()) if n and n > 0 else n)
+
+
+def test_incomplete_read_excludes_unreached_rows_and_is_not_retried(tmp_path):
+    z = zip_bytes()
+    cut = z.index(b"m3.bin" * 10) + 5
+    h = Http([DroppingBody(z, fail_after=cut), Body(z)])
+    s = fetch_source(SRC, rows(), tmp_path, 10**9, http_module=h, sleep=lambda s: None)
+    st = status(tmp_path)
+    assert s["fetched"] == 3
+    for n in NAMES[3:]:
+        rec = st[f"953063/{n}\t{n}"]
+        assert rec["status"] == "excluded"
+        assert rec["excluded_reason"].startswith("stream_dropped: IncompleteRead")
+    fetch_source(SRC, rows(), tmp_path, 10**9, http_module=h, sleep=lambda s: None)
+    assert len(h.kws) == 1  # no second stream

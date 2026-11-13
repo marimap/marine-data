@@ -54,6 +54,7 @@ def run_perimage(args: argparse.Namespace) -> int:
             min_free_bytes=int(args.min_free_gb * 1e9),
             deadline=deadline,
             recall_window=args.recall_window,
+            revisit_after=args.revisit_after,
         )
     except HostLocked as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -91,6 +92,12 @@ def add_perimage_subparser(psub: argparse._SubParsersAction, parse_bytes) -> Non
         type=int,
         default=0,
         help="rows kept waiting on a 503 while the next ones are asked for (0 = one at a time)",
+    )
+    q.add_argument(
+        "--revisit-after",
+        type=float,
+        default=600.0,
+        help="seconds before a 503'd row is asked for again (at least its Retry-After)",
     )
     q.add_argument("--specs", default="registry/ingest-specs")
     q.set_defaults(func=run_perimage)

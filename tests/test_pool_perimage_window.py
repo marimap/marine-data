@@ -23,7 +23,7 @@ def go(rows, tmp_path, plan, window, retry_after="2", **kw):
         sleep=clock.sleep,
         clock=clock.now,
         recall_window=window,
-        **kw,
+        **{"revisit_after": 60.0, **kw},
     )
     return s, http, clock
 
@@ -113,3 +113,19 @@ def test_deadline_stops_the_window_and_marks_rows_resumable(tmp_path):
 
     s, _, _ = go(rs, tmp_path, {}, 5, deadline=deadline)
     assert s["fetched"] == 3 and s["pangaea_deadline"] == 3
+
+
+def test_default_revisit_is_600_seconds_and_a_full_window_waits_without_requests(tmp_path):
+    rs = rows_of(2)  # 6 rows
+    s, http, clock = go(rs, tmp_path, {rs[0].url: [503], rs[1].url: [503]}, 2, revisit_after=600.0)
+    assert s["fetched"] == 6
+    assert all(took >= 600 for took in s["window"]["revisit_seconds"])
+    assert sum(clock.sleeps) >= 590  # waited in 60 s chunks, no request meanwhile
+    assert http.calls.count(rs[0].url) == 2
+
+
+def test_revisit_never_earlier_than_retry_after(tmp_path):
+    rs = rows_of(1)
+    s, _, _ = go(rs, tmp_path, {rs[0].url: [503]}, 5, retry_after="30", revisit_after=5.0)
+    (took,) = s["window"]["revisit_seconds"]
+    assert took >= 30

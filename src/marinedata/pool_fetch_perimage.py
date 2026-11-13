@@ -46,8 +46,9 @@ from .pool_fetch import (
 )
 from .pool_fetch_guard import HostLocks, is_throttle, retry_after_of
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
+from .pool_fetch_ledger import ledger_flush
 from .pool_fetch_resize import DISK_LOW, DiskLow, ResizeSpec, check_free
-from .pool_fetch_window import run_window
+from .pool_fetch_window import REVISIT_AFTER_S, run_window
 
 MIN_INTERVAL_S = 1.0
 BACKOFF_BASE_S = 10.0
@@ -191,6 +192,7 @@ def fetch_perimage(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     recall_window: int = 0,
+    revisit_after: float = REVISIT_AFTER_S,
 ) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
@@ -208,6 +210,7 @@ def fetch_perimage(
             sleep,
             clock,
             recall_window,
+            revisit_after,
         )
 
 
@@ -224,6 +227,7 @@ def _run(
     sleep,
     clock,
     recall_window=0,
+    revisit_after=REVISIT_AFTER_S,
 ) -> dict[str, Any]:
     t0 = clock()
     log = StatusLog(out, perimage_name(source))
@@ -246,6 +250,8 @@ def _run(
     last_ok = clock()  # last success (run start counts: the 60 min window starts here)
     last = None
     wstats = None
+    flush = ledger_flush(log, counter)
+    flush.__enter__()
     try:
         if installer is not None:
             installer(source)
@@ -260,6 +266,7 @@ def _run(
                 sleep=sleep,
                 clock=clock,
                 retry_after_of=retry_after_of,
+                revisit_after=revisit_after,
             )
         for row in [] if recall_window > 0 else todo:
             if stop or run.aborted:
@@ -306,6 +313,8 @@ def _run(
                 break
     except (HarvestRefused, PolicyMissing) as exc:
         stop = (FAILED, f"harvest_blocked: {_reason(exc)}")
+    finally:
+        flush.__exit__(None, None, None)
     for r in [r for r in todo if r.key not in run.log.session]:
         if stop:
             run.log.add(r, stop[0], reason=stop[1])
