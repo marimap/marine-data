@@ -57,18 +57,20 @@ host_sources() { # host -> grep pattern for its --source arguments
     *) echo 'source NO-SUCH-HOST' ;;
   esac
 }
-adopt() { # host -> pid of a live `pool fetch` for that host from the old PIDS, or nothing
+adopt() { # host [needle] -> pid of a live `pool fetch` for that host from the old PIDS, or nothing
   pat=$(host_sources "$1")
+  need=${2:-pool fetch}
   printf '%s\n' "$OLD" | while read -r opid ohost _; do
     [ "$ohost" = "$1" ] || continue
     kill -0 "$opid" 2>/dev/null || continue
-    ps -o command= -p "$opid" 2>/dev/null | grep -E "pool fetch" | grep -Eq -- "--$pat" \
+    ps -o command= -p "$opid" 2>/dev/null | grep -E "$need" | grep -Eq -- "--$pat" \
       && echo "$opid" && break
   done
 }
 launch() { # host log cmd...
   host=$1; lg=$2; shift 2
-  apid=$(adopt "$host")
+  if [ "$host" = download.pangaea.de ]; then apid=$(adopt "$host" "pool fetch-perimage")
+  else apid=$(adopt "$host"); fi
   if [ -n "$apid" ]; then
     NEWPIDS="$NEWPIDS$apid $host $lg
 "
@@ -87,8 +89,16 @@ launch() { # host log cmd...
 launch huggingface.co "$LOGS/fetch-hf.log" \
   "$FETCH --source sweet-corals-pool --max-bytes 130GB; \
 $FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
-launch download.pangaea.de "$LOGS/fetch-pangaea.log" \
-  "exec $FETCH --source pangaea-roelfsema-pool --max-bytes 60GB --stream-max-missing 0.10"
+# r17: the 26 child datasets have no allfiles.zip, so PANGAEA runs per image (paced, one at a
+# time) AFTER the zip-route process for 953063 (if one is still alive) has exited. The deadline
+# is "every other fetch exited + 6 h"; rows left are excluded `pangaea_deadline` (resumable).
+# Cap 140 GB: 261 (other caps) + 17.2 (953063, already spent) + 140 = 418 <= 420.
+ZIPPID=$(adopt download.pangaea.de "pool fetch --selection")  # the old zip-route process
+launch download.pangaea.de "$LOGS/fetch-pangaea-perimage.log" \
+  "while [ -n '$ZIPPID' ] && kill -0 '$ZIPPID' 2>/dev/null; do sleep 30; done; \
+exec $MD pool fetch-perimage --selection $OUT/selection/fetch-rows.parquet --out $OUT \
+--source pangaea-roelfsema-pool --max-bytes 140GB --max-side 1024 --jpeg-quality 90 \
+--min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6"
 launch dataverse.harvard.edu "$LOGS/fetch-dataverse.log" \
   "exec $FETCH --source belize-deac-pool --max-bytes 28GB"
 launch zenodo.org "$LOGS/fetch-zenodo.log" \

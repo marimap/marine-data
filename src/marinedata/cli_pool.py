@@ -272,6 +272,9 @@ def add_pool_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--source", action="append", help="only this source_id (repeatable)")
     q.add_argument("--specs", default="registry/ingest-specs", help="ingest spec directory")
     q.set_defaults(func=run_fetch)
+    from .cli_pool_perimage import add_perimage_subparser
+
+    add_perimage_subparser(psub, parse_bytes)
     a = psub.add_parser(
         "assemble",
         help="fetch-status + metadata tables -> pool.parquet / pool-context.json / embeddings",

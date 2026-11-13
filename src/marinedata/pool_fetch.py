@@ -62,6 +62,7 @@ FETCHED, FAILED, CAP, NOT_IN_SHARD = "fetched", "fetch_failed", "cap_reached", "
 NOT_IN_ZIP = "not_in_zip"
 EXCLUDED = "excluded"  # a recorded excluded_reason, nothing to fetch (the zip does not exist)
 NO_ZIP_REASON = "pangaea_no_allfiles_zip"
+DEADLINE_REASON = "pangaea_deadline"  # per-image run hit its deadline; resumable (not "done")
 _HTTP_404 = "HTTPError: HTTP Error 404"
 KINDS = ("file", "zip_member", "tar_member", "zip_stream", "tar_stream")
 MIN_STREAM_INTERVAL_S = 1.0
@@ -114,6 +115,7 @@ class StatusLog:
         rec = self.rows.get(row.key)
         return bool(
             rec
+            and rec["excluded_reason"] != DEADLINE_REASON
             and rec["status"] in (FETCHED, NOT_IN_SHARD, NOT_IN_ZIP, EXCLUDED)
             and _present(rec, out)
         )
@@ -609,14 +611,28 @@ def _fetch_locked(
     }
 
 
+def _merge_rank(rec: dict[str, Any]) -> int:
+    """Status precedence when one row has records in several logs: a fetched image wins over
+    everything, a recorded 'no allfiles.zip' (the zip route's dead end) loses to any other."""
+    if rec["status"] == FETCHED:
+        return 3
+    reason = str(rec["excluded_reason"])
+    return 1 if reason == NO_ZIP_REASON or reason.startswith(_HTTP_404) else 2
+
+
 def merge_status(out: Path) -> int:
     """(Re)write ``fetch-status.parquet`` from every ``fetch-status-*.jsonl``; returns the rows."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    recs: list[dict[str, Any]] = []
+    best: dict[tuple[str, str, str], tuple[int, dict[str, Any]]] = {}
     for p in sorted(out.glob("fetch-status-*.jsonl")):
-        recs += list(StatusLog(out, p.stem.removeprefix("fetch-status-")).rows.values())
+        for rec in StatusLog(out, p.stem.removeprefix("fetch-status-")).rows.values():
+            k = (rec["source_id"], rec["item_id"], rec["member"])
+            rank = _merge_rank(rec)
+            if k not in best or rank >= best[k][0]:  # a tie goes to the later file
+                best[k] = (rank, rec)
+    recs = [rec for _, rec in best.values()]
     recs.sort(key=lambda r: (r["source_id"], r["item_id"], r["member"]))
     fields = ["source_id", "item_id", "member", "url", "status", "excluded_reason"]
     fields += ["image_sha256", "bytes", "path"]
