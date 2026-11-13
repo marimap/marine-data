@@ -60,6 +60,9 @@ from .pool_fetch_zipstream import StreamedMember, ZipStreamError, stream_members
 
 FETCHED, FAILED, CAP, NOT_IN_SHARD = "fetched", "fetch_failed", "cap_reached", "not_in_shard"
 NOT_IN_ZIP = "not_in_zip"
+EXCLUDED = "excluded"  # a recorded excluded_reason, nothing to fetch (the zip does not exist)
+NO_ZIP_REASON = "pangaea_no_allfiles_zip"
+_HTTP_404 = "HTTPError: HTTP Error 404"
 KINDS = ("file", "zip_member", "tar_member", "zip_stream", "tar_stream")
 MIN_STREAM_INTERVAL_S = 1.0
 CHUNK = 1 << 20
@@ -110,7 +113,21 @@ class StatusLog:
     def done(self, row: FetchRow, out: Path) -> bool:
         rec = self.rows.get(row.key)
         return bool(
-            rec and rec["status"] in (FETCHED, NOT_IN_SHARD, NOT_IN_ZIP) and _present(rec, out)
+            rec
+            and rec["status"] in (FETCHED, NOT_IN_SHARD, NOT_IN_ZIP, EXCLUDED)
+            and _present(rec, out)
+        )
+
+    def known_missing_zip(self, url: str) -> bool:
+        """True when this archive url is already recorded as 404 (also the pre-r15 records)."""
+        base = url.split("?")[0]
+        return any(
+            rec["url"] == base
+            and (
+                rec["excluded_reason"] == NO_ZIP_REASON
+                or str(rec["excluded_reason"]).startswith(_HTTP_404)
+            )
+            for rec in self.rows.values()
         )
 
     def add(self, row: FetchRow, status: str, **extra: Any) -> dict[str, Any]:
@@ -136,7 +153,7 @@ class StatusLog:
 
 
 def _present(rec: dict[str, Any], out: Path) -> bool:
-    return rec["status"] in (NOT_IN_SHARD, NOT_IN_ZIP) or bool(
+    return rec["status"] in (NOT_IN_SHARD, NOT_IN_ZIP, EXCLUDED) or bool(
         rec["path"] and (out / rec["path"]).is_file()
     )
 
@@ -263,6 +280,11 @@ class _Run:
             for name, data in rz.read_members(want_names[i : i + ZIP_BATCH]):
                 self.ok(names[name], data)
 
+    def exclude_all(self, rows: Sequence[FetchRow]) -> None:
+        for r in rows:
+            self.log.add(r, EXCLUDED, reason=NO_ZIP_REASON)
+        self.log.save_ledger(self.counter.used)
+
     def fetch_zip_stream(self, url: str, rows: Sequence[FetchRow]) -> None:
         wanted = {r.member.split("#", 1)[-1]: r for r in rows}
         base: dict[str, list[str]] = {}
@@ -286,6 +308,9 @@ class _Run:
             else:
                 self.ok(wanted[key], m.data)
 
+        if self.log.known_missing_zip(url):
+            self.exclude_all(rows)
+            return
         try:
             with self.http.open_url(url) as resp:
                 body = _CappedBody(resp, self.counter, self.dataset_cap)
@@ -293,6 +318,11 @@ class _Run:
                     record(m)
                     if len(seen) == len(wanted):
                         break  # everything wanted is in: close the connection, skip the rest
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            self.exclude_all(rows)  # no allfiles.zip for this dataset: next dataset
+            return
         except _DatasetCap as exc:
             for key, r in wanted.items():
                 if key not in seen:
@@ -503,7 +533,8 @@ def _fetch_locked(
     todo = [r for r in rows if not run.log.done(r, out)]
     start_used = counter.used
     stop: tuple[str, str] | None = None  # (status, reason) applied to every row left over
-    streamed = False
+    streamed = False  # a zip_stream request was made (spacing)
+    zip_read = False  # an archive was actually read (stop rule)
     try:
         if installer is not None:
             installer(source)
@@ -513,21 +544,24 @@ def _fetch_locked(
             if stop or run.aborted:
                 break
             pending = [r for r in group if not run.log.done(r, out)]
-            first_stream = kind == "zip_stream" and bool(pending) and not streamed
-            if kind == "zip_stream" and pending:
+            first_stream = kind == "zip_stream" and bool(pending) and not zip_read
+            if kind == "zip_stream" and pending and not (url and run.log.known_missing_zip(url)):
                 if streamed:
                     sleep(MIN_STREAM_INTERVAL_S)  # one archive at a time, >= 1 s apart
                 streamed = True
             try:
                 check_free(out, min_free_bytes)
                 _with_backoff(run, kind, url, pending, sleep)
-                if first_stream and stream_max_missing is not None:
-                    missing = sum(run.log.rows[r.key]["status"] == NOT_IN_ZIP for r in pending)
-                    if missing / len(pending) > stream_max_missing:
+                read = [r for r in pending if run.log.rows[r.key]["status"] != EXCLUDED]
+                if first_stream and read:  # the rule only judges an archive that was read
+                    zip_read = True
+                if first_stream and read and stream_max_missing is not None:
+                    missing = sum(run.log.rows[r.key]["status"] == NOT_IN_ZIP for r in read)
+                    if missing / len(read) > stream_max_missing:
                         stop = (
                             FAILED,
                             "stream_basename_assumption_failed: "
-                            f"{missing}/{len(pending)} rows not_in_zip in the first archive "
+                            f"{missing}/{len(read)} rows not_in_zip in the first archive "
                             f"(> {stream_max_missing:.0%}); source stopped",
                         )
             except DiskLow as exc:
@@ -560,13 +594,14 @@ def _fetch_locked(
     status = [run.log.rows[r.key]["status"] for r in rows]
     return {
         "source_id": source,
-        "requested": sum(s not in (NOT_IN_SHARD, NOT_IN_ZIP) for s in status),
+        "requested": sum(s not in (NOT_IN_SHARD, NOT_IN_ZIP, EXCLUDED) for s in status),
         "fetched": status.count(FETCHED),
         "failed": status.count(FAILED),
         "cap_reached": status.count(CAP),
         "disk_low": status.count(DISK_LOW),
         "not_in_shard": status.count(NOT_IN_SHARD),
         "not_in_zip": status.count(NOT_IN_ZIP),
+        "excluded": status.count(EXCLUDED),
         "wire_bytes": counter.used,
         "wire_bytes_this_run": counter.used - start_used,
         "cap": counter.cap,

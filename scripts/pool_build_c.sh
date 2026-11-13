@@ -7,7 +7,7 @@
 #
 # Env: POOL_OUT (default ~/.cache/marinedata/pool-c), WT_HYGIENE (disk preflight tool).
 # Needs in $OUT: selection/fetch-rows.parquet, metadata-r3/, metadata-r6/ (copied from the
-# selection run). No uploads. Wire cap 450 GB in total, split per source below.
+# selection run). No uploads. Wire cap 420 GB in total (approved 2026-11-13), split per source below.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${POOL_OUT:-$HOME/.cache/marinedata/pool-c}
@@ -39,31 +39,83 @@ if [ ! -f "$OUT/harvest-policy.json" ]; then
   done
 fi
 
-# --- 1. fetch: one nohup process per download host; hf runs its two sources one after the other
+# --- 1. fetch: one nohup process per download host; hf runs its two sources one after the other.
+# A process of an earlier run that is still alive (a `pool fetch` for that host, listed in
+# $OUT/PIDS) is ADOPTED: no second process is started for its host; it is polled with kill -0.
 FETCH="$MD pool fetch --selection $OUT/selection/fetch-rows.parquet --out $OUT \
 --max-side 1024 --jpeg-quality 90 --min-free-gb 30"
-: > "$OUT/PIDS"
+OLD=$(cat "$OUT/PIDS" 2>/dev/null || true)
+NEWPIDS=""
+LAUNCHED=""
+ADOPTED=""
+host_sources() { # host -> grep pattern for its --source arguments
+  case $1 in
+    huggingface.co) echo 'source (sweet-corals-pool|ncrmp-pacific-pool)' ;;
+    download.pangaea.de) echo 'source pangaea-roelfsema-pool' ;;
+    dataverse.harvard.edu) echo 'source belize-deac-pool' ;;
+    zenodo.org) echo 'source seatizen-sessions' ;;
+    *) echo 'source NO-SUCH-HOST' ;;
+  esac
+}
+adopt() { # host -> pid of a live `pool fetch` for that host from the old PIDS, or nothing
+  pat=$(host_sources "$1")
+  printf '%s\n' "$OLD" | while read -r opid ohost _; do
+    [ "$ohost" = "$1" ] || continue
+    kill -0 "$opid" 2>/dev/null || continue
+    ps -o command= -p "$opid" 2>/dev/null | grep -E "pool fetch" | grep -Eq -- "--$pat" \
+      && echo "$opid" && break
+  done
+}
 launch() { # host log cmd...
   host=$1; lg=$2; shift 2
-  nohup bash -c "$*" > "$lg" 2>&1 &
-  echo "$! $host $lg" >> "$OUT/PIDS"
+  apid=$(adopt "$host")
+  if [ -n "$apid" ]; then
+    NEWPIDS="$NEWPIDS$apid $host $lg
+"
+    ADOPTED="$ADOPTED $apid"
+    log "adopted running fetch for $host (pid $apid)"
+    return
+  fi
+  nohup bash -c "$*" >> "$lg" 2>&1 &
+  NEWPIDS="$NEWPIDS$! $host $lg
+"
+  LAUNCHED="$LAUNCHED $!"
 }
-# per-source wire caps (decimal GB), r13 expected wire + 15 %, scaled to 450 GB in total
+# per-source wire caps (decimal GB). Projected wire (r15 table): sweet 122 + ncrmp 33.5 + pangaea
+# 953063 ~20 (27 zips ~220, only this one is left) + belize 26.3 + seatizen 15,000 x 3.95 MB = 59
+# -> ~261 GB; caps below add up to 321 GB, under the 420 GB approval.
 launch huggingface.co "$LOGS/fetch-hf.log" \
   "$FETCH --source sweet-corals-pool --max-bytes 130GB; \
 $FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
 launch download.pangaea.de "$LOGS/fetch-pangaea.log" \
-  "exec $FETCH --source pangaea-roelfsema-pool --max-bytes 235GB --stream-max-missing 0.10"
+  "exec $FETCH --source pangaea-roelfsema-pool --max-bytes 60GB --stream-max-missing 0.10"
 launch dataverse.harvard.edu "$LOGS/fetch-dataverse.log" \
   "exec $FETCH --source belize-deac-pool --max-bytes 28GB"
 launch zenodo.org "$LOGS/fetch-zenodo.log" \
-  "exec $FETCH --source seatizen-sessions --max-bytes 19GB"
-log "fetch started: $(wc -l < "$OUT/PIDS") processes (see $OUT/PIDS)"
+  "exec $FETCH --source seatizen-sessions --max-bytes 68GB"
+printf '%s' "$NEWPIDS" > "$OUT/PIDS"
+log "fetch: $(wc -l < "$OUT/PIDS") processes ($(echo $LAUNCHED | wc -w) launched, $(echo $ADOPTED | wc -w) adopted; see $OUT/PIDS)"
+
+# adopted processes are not our children: poll kill -0 every 60 s, at most 72 h
+polls=0
+for apid in $ADOPTED; do
+  while kill -0 "$apid" 2>/dev/null; do
+    if [ "$polls" -ge 4320 ]; then
+      log "adopted pid $apid still running after 72 h: stopped polling; re-run to wait again"
+      echo "adopted fetch pid $apid still running after 72 h" > "$OUT/FAILED"; exit 8
+    fi
+    sleep 60; polls=$((polls + 1))
+  done
+  log "adopted pid $apid exited"
+done
 
 codes=""
 bad=0
 while read -r pid host _; do
-  wait "$pid"; rc=$?
+  case " $LAUNCHED " in
+    *" $pid "*) wait "$pid"; rc=$? ;;
+    *) rc=0 ;;  # adopted: the exit code is not observable; its rows are judged from the status
+  esac
   codes="$codes $host=$rc"
   [ "$rc" -le 1 ] || bad=1   # 1 = some rows failed (recorded per row); >= 2 = the process broke
 done < "$OUT/PIDS"
@@ -74,20 +126,25 @@ if [ "$bad" -ne 0 ]; then
   echo "fetch:$codes" > "$OUT/FAILED"; exit 3
 fi
 
-# --- 2. merge status, assemble (SSCD dedup/decon + privacy), build, gate
+# --- 2. merge status, zero-fetch guard, assemble (SSCD dedup/decon + privacy + post-fetch caps)
 "$PY" -c "
-import sys
+import json, sys
 from collections import Counter
 from pathlib import Path
 import pyarrow.parquet as pq
 from marinedata.pool_fetch import merge_status
-print('merged rows:', merge_status(Path('$OUT')))
-rows = pq.read_table(Path('$OUT') / 'fetch-status.parquet').to_pylist()
-got = Counter(r['source_id'] for r in rows if r['status'] == 'fetched')
-srcs = {r['source_id'] for r in rows}
-print('fetched per source:', dict(got))
-sys.exit(1 if any(got[s] == 0 for s in srcs) else 0)  # a source with nothing fetched: stop
-" || { echo "merge: a source has no fetched rows" > "$OUT/FAILED"; log "nothing fetched"; exit 4; }
+from marinedata.pool_zero_guard import zero_fetch_verdict
+out = Path('$OUT')
+print('merged rows:', merge_status(out))
+rows = pq.read_table(out / 'fetch-status.parquet').to_pylist()
+sel = pq.read_table(out / 'selection' / 'fetch-rows.parquet', columns=['source_id']).to_pylist()
+v = zero_fetch_verdict(rows, dict(Counter(r['source_id'] for r in sel)))
+print(json.dumps(v, sort_keys=True))
+(out / 'zero-fetch-verdict.json').write_text(json.dumps(v, indent=1, sort_keys=True))
+if v['excluded']:
+    print('EXCLUDED (reported, not a halt):', v['excluded'])
+sys.exit(1 if v['halt'] else 0)
+" || { echo "merge: a source has no fetch status or nothing fetched (see zero-fetch-verdict.json)" > "$OUT/FAILED"; log "nothing fetched"; exit 4; }
 
 log "assemble"
 "$MD" pool assemble --pool-dir "$OUT" \

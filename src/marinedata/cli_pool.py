@@ -113,6 +113,7 @@ def run_assemble(args: argparse.Namespace) -> int:
     from .gates.pool_config import load_pool_config
     from .pool_assemble import (
         AssembleError,
+        apply_post_fetch_caps,
         build_rows,
         find_table,
         inputs_digest,
@@ -191,6 +192,13 @@ def run_assemble(args: argparse.Namespace) -> int:
             args.exclude_person,
         )
         timing["privacy_s"] = round(time.time() - t0, 1)
+    from .gates.pool_caps import PoolCapError
+
+    try:
+        rows = apply_post_fetch_caps(rows, pcfg)
+    except PoolCapError as exc:
+        print(f"pool assemble: post-fetch caps: {exc}", file=sys.stderr)
+        return 1
     digest = inputs_digest(rows)
     heldout = (
         [k.strip() for k in Path(args.heldout_keys).read_text().splitlines() if k.strip()]

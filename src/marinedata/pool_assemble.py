@@ -121,6 +121,17 @@ def build_rows(
     return rows
 
 
+def apply_post_fetch_caps(rows: Sequence[Mapping[str, Any]], cfg: Any) -> list[dict[str, Any]]:
+    """Re-apply the per-source / per-region caps on the rows retained after SSCD dedup + privacy.
+
+    Reuses ``gates.pool_caps.apply_caps`` (seeded hash ranking of ``image_sha256``, so the trim
+    is spread across split_group like the selection step and iterates to a fixed point); trimmed
+    rows get ``cap_source`` / ``cap_region``. Raises ``PoolCapError`` when the caps cannot hold."""
+    from .gates.pool_caps import apply_caps
+
+    return apply_caps(rows, cfg)
+
+
 def _reason_class(reason: str) -> str:
     """``dup:<cluster>`` / ``decon:<id>`` count as one reason each, others keep 40 characters."""
     head = reason.split(":")[0]
