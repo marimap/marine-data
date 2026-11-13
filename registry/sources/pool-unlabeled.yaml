@@ -1,0 +1,276 @@
+# Unlabeled pretrain-pool sources (ROADMAP A.3 / C, r2b). Pool-only views: no labels are used, every
+# licence is T1 (D9), every source carries a region for the D10 region cap. Ingest specs live in
+# registry/ingest-specs/<id>.yaml with the `harvest:` block and per-record attribution fields.
+
+sources:
+  - id: seatizen-sessions
+    name: Seatizen Atlas - per-session raw frames
+    domain: coral
+    family: seatizen-atlas
+    related: [seatizen-atlas, seatizen-seg]
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      Unlabelled geolocated underwater frames from the Seatizen Atlas session records on Zenodo (ASV, SCUBA, UVC, AUV,
+      PADDLE; UAV and KITE aerial excluded), western Indian Ocean. Frames sit in each record's PROCESSED_DATA_FRAMES.zip or DCIM*.zip
+      and are read member by member over HTTP Range. Pretraining pool only; sessions of the segmentation set
+      (seatizen-seg, held-out WIO test) never enter the pool.
+    licence: CC-BY-4.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_per_row: true
+    licence_evidence: >-
+      Zenodo API https://zenodo.org/api/records/<id> metadata.license.id = cc-by-4.0 on 589 of 589 session records,
+      read 2026-11-12 (agent check; human reviewer pending). The adapter re-checks every record and refuses any other
+      id. Conflict rule: the seg record 12819157 carries NC prose and is excluded from this source.
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: Zenodo API license.id=cc-by-4.0 on 589/589 session records (https://zenodo.org/api/records/11408925 is the first); human reviewer pending"
+      method: dataset-card
+    access:
+      method: zenodo
+      uri: https://zenodo.org/records/18211765
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [western-indian]
+      ecoregions: ["Reunion", "Mauritius", "Seychelles", "Madagascar"]
+    expect_geo: required
+    expect_date: required
+    split_group:
+      pattern: '^(\d{8}_.+?_[A-Za-z]+(?:-\d+)?)_'
+      match_field: stem
+      template: "seatizen-session/{group}"
+    n_images: 2111619
+    n_images_method: "spec:metadata_images.parquet-v1.2.6"
+    n_images_note: "metadata_images.parquet v1.2.6: 2,683,731 rows, 2,111,619 published non-UAV; 2 m thinning -> 129,134 (global grid) or 167,386 (per session) per mds-pool t4"
+    citation: "Contini et al., Seatizen Atlas (v1.2.6), Zenodo, doi:10.5281/zenodo.11125847"
+    homepage: https://zenodo.org/records/18211765
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool, sequence]
+
+  - id: sweet-corals-pool
+    name: wildflow sweet-corals - raw reef stills (pool view)
+    domain: coral
+    family: sweet-corals
+    related: [sweet-corals]
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      Raw GoPro stills from 12 natural-reef photogrammetry patches (Tabuhan, Pemuteran, Watudodol; Bali / East Java,
+      Indonesia, Feb 2025). The Banyuwangi farm nursery-table frames (8,700 raw plus the overview) and the 6,591
+      colour-corrected copies of Tabuhan P1 are excluded. Photogrammetry overlap means distinct views are far fewer
+      than the file count. Pretraining pool only.
+    licence: CC-BY-4.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_evidence: >-
+      HF card (revision 265724cf) front matter license: cc-by-4.0 and prose "CC-BY-4.0 - no strings attached, even for
+      commercial use, as long as attribution provided"; read 2026-11-13 (agent check; human reviewer pending).
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: https://huggingface.co/datasets/wildflow/sweet-corals/raw/265724cf6f1a6453116f710c86d2dd32b6285c33/README.md license: cc-by-4.0 + prose; human reviewer pending"
+      method: dataset-card
+    access:
+      method: huggingface
+      uri: https://huggingface.co/datasets/wildflow/sweet-corals
+      params: { hf_id: wildflow/sweet-corals, fetch_style: files }
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [coral-triangle]
+    expect_geo: none
+    expect_date: none
+    split_group:
+      pattern: '^_?(indonesia_[a-z]+_p\d+_\d+)/'
+      match_field: upstream_path
+      template: "sweet-corals-site/{group}"
+    n_images: 81589
+    n_images_method: "listing"
+    n_images_note: "repo tree 265724cf: listing: indonesia_*/raw JPGs = 81,589 (the analysis' 90,289 - 8,701 = 81,588 is off by one); farm frames and 6,591 corrected copies excluded"
+    citation: "wildflow, sweet-corals, doi:10.57967/hf/5162"
+    homepage: https://huggingface.co/datasets/wildflow/sweet-corals
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool, photogrammetry]
+
+  - id: ncrmp-pacific-pool
+    name: NCRMP Pacific photo-quadrats (Emulated-Inc repack) - images only
+    domain: coral
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      30,995 NOAA NCRMP benthic photo-quadrats (Hawaii 2024, Marianas 2025, Wake 2025, PRIA) repacked on the Hub as
+      train-images-NN.tar shards. Images only: the repack's point labels (63 % robot-annotated, accepted unreviewed)
+      are never used as ground truth. Images carry no EXIF; site, island and date come from non-label columns of the
+      repack's points.csv.
+    licence: CC0-1.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_evidence: >-
+      HF card front matter license: cc0-1.0 and "Sources (all CC0 1.0, NCEI ocean archive)"; read 2026-11-13 (agent
+      check; human reviewer pending). The NCEI accession pages were not read.
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: https://huggingface.co/datasets/Emulated-Inc/sci-coral-reef-benthic-cover-new-island/raw/main/README.md license: cc0-1.0 + 'all CC0 1.0, NCEI ocean archive'; human reviewer pending"
+      method: dataset-card
+    access:
+      method: huggingface
+      uri: https://huggingface.co/datasets/Emulated-Inc/sci-coral-reef-benthic-cover-new-island
+      size_bytes: 31370000000
+      params: { hf_id: Emulated-Inc/sci-coral-reef-benthic-cover-new-island, fetch_style: files }
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [central-pacific]
+    expect_geo: none
+    expect_date: expected
+    split_group:
+      pattern: '^(.+)_[^_]+$'
+      match_field: stem
+      template: "ncrmp-pacific/{group}"
+    n_images: 30995
+    n_images_method: "listing"
+    n_images_note: "points.csv distinct image names, mds-pool m1/s4 2026-11-12; 32 tar shards 31.37 GB"
+    citation: "Ecosystem Sciences Division, PIFSC (2026). NCRMP Benthic Cover, NCEI Accession 0317464, doi:10.25921/9abz-6e67. NOAA NCEI."
+    homepage: https://huggingface.co/datasets/Emulated-Inc/sci-coral-reef-benthic-cover-new-island
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool]
+
+  - id: usgs-p1whktrd
+    name: USGS diver-based SfM imagery, coral reef restoration, Lower Florida Keys
+    domain: coral
+    release_skip_reason: "no-staged-images: pretrain-pool source BLOCKED at registration (no allowed listing route), nothing downloaded"
+    description: >
+      39,480 diver-based structure-from-motion survey images from 11 reef collections in the Lower Florida Keys
+      (July 2022 and July 2023), USGS data release doi:10.5066/P1WHKTRD. Blocked: ScienceBase is Content-Signal
+      ai-train=no (reserved, D8) and the IDS viewer is robots-disallowed; no file links on the release page.
+    licence: CC0-1.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_evidence: >-
+      Release XML https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/data/Coral_reef_restoration_imagery_metadata.xml
+      useconst "Creative Commons CC0 1.0 Universal" (public domain); read 2026-11-12 (agent check; human reviewer pending).
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: release XML useconst CC0 1.0 (https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/data/Coral_reef_restoration_imagery_metadata.xml, read 2026-11-12); human reviewer pending"
+      method: dataset-card
+    access:
+      method: http
+      uri: https://doi.org/10.5066/P1WHKTRD
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [western-atlantic]
+    expect_geo: none
+    expect_date: none
+    split_group:
+      template: "usgs-p1whktrd/{partition}"
+    n_images: 39480
+    n_images_method: "spec:release-xml"
+    n_images_note: "release XML says 39,480 (an earlier b1 report said 39,840)"
+    citation: "Johnson, S.A., Toth, L.T., Jenkins, C.M., and Lyons, E.O., 2025, USGS data release, doi:10.5066/P1WHKTRD"
+    homepage: https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool, blocked-policy]
+
+  - id: pangaea-roelfsema-pool
+    name: Roelfsema et al. GBR benthic photoquadrats (PANGAEA, pool view)
+    domain: coral
+    family: pangaea-roelfsema
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      Georeferenced benthic photoquadrats from Great Barrier Reef / Australia photo-transect surveys (University of
+      Queensland, Roelfsema, Kovacs, Phinn et al.): PANGAEA publication series 877578 (26 child datasets) plus dataset
+      953063. 31,540 images with latitude, longitude and timestamp in the tab exports. Images only; the point labels
+      of the related annotation datasets are never used. Pretraining pool only.
+    licence: CC-BY-3.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_per_row: true
+    licence_evidence: >-
+      PANGAEA tab-export preamble `License:` per child dataset: CC-BY-3.0 on the 26 series children (28,209 images) and
+      CC-BY-4.0 on 953063 (3,331 images), read 2026-11-13 (agent check; human reviewer pending). A child with any other
+      licence is excluded with a reason at table time. The records carry a courtesy "provide information to the authors"
+      Comment (kept verbatim in item meta), not a use restriction.
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: https://doi.pangaea.de/10.1594/PANGAEA.953063?format=textfile License: CC-BY-4.0, and the 26 children of 877578 CC-BY-3.0; human reviewer pending"
+      method: dataset-card
+    access:
+      method: api
+      uri: https://doi.pangaea.de/10.1594/PANGAEA.877578
+      params: { client: pangaea, doi: 10.1594/PANGAEA.877578 }
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [gbr-australia]
+    expect_geo: required
+    expect_date: required
+    split_group:
+      pattern: '^(\d+)/'
+      match_field: upstream_path
+      template: "pangaea-roelfsema/PANGAEA.{group}"
+    n_images: 31540
+    n_images_method: "listing"
+    n_images_note: "search incollection:877578 (26 children) + 953063; distinct image names per tab export, mds-pool r3 2026-11-13"
+    citation: "Roelfsema, Kovacs, Markey, Phinn et al., Georeferenced photographs of benthic photoquadrats (GBR), PANGAEA, doi:10.1594/PANGAEA.877578 and doi:10.1594/PANGAEA.953063"
+    homepage: https://doi.pangaea.de/10.1594/PANGAEA.877578
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool]
+
+  - id: belize-deac-pool
+    name: Belize DEAC reef, halo and seagrass camera photos (pool view)
+    domain: coral
+    family: belize-deac
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      94,513 time-lapse photos (60 zip archives, 106.75 GB on Dataverse, 39 fixed underwater cameras, reef, halo and
+      seagrass sites, Belize, 2018-2019). Fixed cameras make long near-identical series, so near-duplicates are thinned
+      at curation. Pretraining pool only.
+    licence: CC0-1.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_evidence: >-
+      Dataverse API versions/:latest data.license.name = "CC0 1.0" (uri creativecommons.org/publicdomain/zero/1.0),
+      read 2026-11-13 (agent check; human reviewer pending). The adapter keeps termsOfUse prose per item.
+    verification:
+      verified_on: 2026-11-13
+      verified_by: "agent check: https://dataverse.harvard.edu/api/datasets/:persistentId/versions/:latest?persistentId=doi:10.7910/DVN/5IOMOW license CC0 1.0; human reviewer pending"
+      method: dataset-card
+    access:
+      method: api
+      uri: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/5IOMOW
+      size_bytes: 112391440389
+      params: { client: dataverse, doi: "doi:10.7910/DVN/5IOMOW", remote_zip: true }
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef, seagrass]
+    coverage:
+      regions: [caribbean]
+    expect_geo: none
+    expect_date: expected
+    split_group:
+      pattern: '^([A-Za-z0-9]+)__\d{4}-\d\d-\d\d__'
+      match_field: stem
+      template: "belize-deac/{group}"
+    n_images: 94513
+    n_images_method: "listing"
+    n_images_note: "60 zip central directories read over Range, mds-pool r3 2026-11-13; all .jpg"
+    citation: "Bilodeau, Silman, Schwartz (2021), DEAC underwater camera reef, halo, and seagrass photos, Harvard Dataverse, doi:10.7910/DVN/5IOMOW"
+    homepage: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/5IOMOW
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool, sequence]

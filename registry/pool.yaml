@@ -2,7 +2,7 @@
 # Starting values (E): D8 / D9 / D10 are Yohan's 2026-11-12 decisions.
 allow_tiers: [T0_OWN, T1_PERMISSIVE] # D9: v1 pool is T0/T1 only
 tdm_ok: [none, not-applicable] # P2: tdm_signal values a pool row may carry
-policy_ok_verdicts: [allowed] # every download host needs a harvest policy row with one of these (D8)
+policy_ok_verdicts: [allowed, allowed-api] # allowed-api = D11 documented-API route; every download host needs a harvest policy row with one of these (D8)
 required_licence_fields: [license, license_url, attribution, tier, license_verified_on]
 caps:
   max_source_share: 0.40 # D10: no source above this share of the retained pool

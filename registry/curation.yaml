@@ -23,7 +23,7 @@ region_map: # site country code -> region (D10 region cap); unknown codes map to
 unknown_region: other
 profiles:
   seatizen: # Seatizen Atlas metadata_images.parquet (stills with GPS)
-    source_id: seatizen-atlas
+    source_id: seatizen-sessions
     id_col: FileName
     path_col: relative_file_path # null = not published: excluded `unpublished`
     doi_col: frames_doi # becomes the doi: group key
@@ -37,3 +37,8 @@ profiles:
     exclude_platforms: [UAV]
     depth_range_m: null
     no_gps: exclude # reason `no_gps`; keep = leave unthinned
+pool_thin: # fixed cameras without GPS: temporal thinning per camera (r4)
+  belize-deac-pool: # 39 cameras, frames every ~15 min; N=60 gives median 396 kept/camera (<= 500)
+    mode: temporal
+    min_interval_min: 60
+    key: camera # file-name prefix before "__"

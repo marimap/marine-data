@@ -5,6 +5,7 @@ default_rps: 1.0                # requests per second per host (per-spec: harves
 burst: 1                        # token-bucket capacity
 fetch_timeout_s: 20
 max_policy_bytes: 524288
+api_route_max_rps: 1.0         # D11 documented-api route: hard ceiling per host (spec rate_limit_rps may not exceed)
 # D8 (pending Yohan, recommended on): a TDM reservation blocks even CC-licensed items.
 d8_block_licensed_on_reserved: true
 # Named AI/TDM crawlers: a robots group naming one of these with a blanket Disallow = reserved (C6).

@@ -1,0 +1,47 @@
+# Seatizen Atlas per-session frames for the unlabeled pretrain-pool (ROADMAP C / T3, r2b).
+# The zenodo-records adapter re-checks `license.id` on every session record and refuses any id outside
+# `allowed_licenses` (D9: T0/T1 only). Non-UAV frames only: the platform filter runs on the
+# metadata_images.parquet rows at curation time (registry/curation.yaml `seatizen` profile).
+# Sessions of the segmentation record 12819157 (seatizen-seg) are held out by split_group, never pooled.
+id: seatizen-sessions
+adapter: zenodo-records
+access_class: open
+licence_per_row: true
+license: 'per Zenodo record license.id (cc-by-4.0 on all 589 session records, read 2026-11-12); any other id -> record refused'
+licence_evidence: >-
+  Zenodo API https://zenodo.org/api/records/<session id> metadata.license.id = cc-by-4.0 on 589/589 session
+  records (mds-pool m1, 2026-11-12; agent check; human reviewer pending). No NC prose found in those records'
+  descriptions; the seatizen-seg record 12819157 (Usage Notes "non-commercial use") is NOT one of them.
+attribution: Seatizen Atlas contributors (Contini et al.), per Zenodo session record (creators + DOI in the row)
+citation: doi:10.5281/zenodo.11125847
+homepage: https://zenodo.org/records/18211765
+version: "1.2.6"
+params:
+  version: "1.2.6"
+  records_csv: https://zenodo.org/records/18211765/files/session_doi.csv
+  csv_column: session_doi
+  # 25 frame records referenced by metadata_images.parquet frames_doi but absent from session_doi.csv (181,441 published rows);
+  # each re-checked: license.id = cc-by-4.0, holds a frame zip (zenodo API, read 2026-11-13).
+  records: ["11408762", "11410201", "11413996", "11414150", "11415023", "11415159", "11417811", "12759719", "12759903", "12760339", "12760540", "12760544", "12760678", "12760848", "12760930", "14748040", "14749164", "15291641", "15478748", "15809622", "17860800", "17866572", "17866577", "17868629", "17873210"]
+  allowed_licenses: [cc-by-4.0]
+  include: ["*/PROCESSED_DATA_FRAMES.zip", "*/DCIM*.zip"]   # key is <record_id>/<filename>; frames live in one of the two
+  pool:
+    region: WIO
+    allowed_licences: [CC-BY-4.0]            # T1_PERMISSIVE
+    split_group: "seatizen-session/{session}"   # session = <date>_<COUNTRY>-<Site>_<platform>[-NN]
+    held_out_groups_from: seatizen-seg
+    exclude_platforms: [UAV, KITE]
+    member_access: remote_zip                # Range reads of frame-zip members, no whole-zip download
+    attribution_fields: [creators, doi, title, license]
+harvest:
+  rate_limit_rps: 0.1                        # zenodo.org robots crawl-delay 10
+  policy_hosts: [zenodo.org]
+  on_tdm_reserved: block-source
+stream: true
+temp_cap_gb: 6.0
+stream_disk_floor_gib: 3.0
+measured:
+  items: 589
+  method: session_doi.csv rows, one Zenodo record each (mds-pool m1); +25 inline records
+  bytes_basis: 'declared sizes only: 563 frame zips, 3.65 TB (dry run 2026-11-12); frames are read by Range, nothing downloaded'
+  date: '2026-11-12'

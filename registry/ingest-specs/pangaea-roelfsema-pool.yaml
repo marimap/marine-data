@@ -1,0 +1,42 @@
+# Roelfsema et al. Great Barrier Reef / Australia benthic photo-transect imagery on PANGAEA, as unlabeled pretrain-pool
+# imagery (r3). Collection 877578 (26 child datasets, search API incollection:877578) plus dataset 953063. Only the
+# image file names and URLs are listed; the tab exports' point labels are never read. Licence is read per child
+# dataset from the tab-export preamble (`License:` line); CC-BY / CC0 children are T1, any other licence is an
+# excluded_reason at table time (never silently dropped). Token: $MARINEDATA_PANGAEA_TOKEN_FILE (never logged).
+id: pangaea-roelfsema-pool
+adapter: pangaea-series
+access_class: open
+license: 'per PANGAEA child dataset (License: line of the tab export); CC-BY / CC0 only, anything else is excluded'
+licence_per_row: true
+licence_evidence: >-
+  https://doi.pangaea.de/10.1594/PANGAEA.877578 and each child's tab export preamble `License:` (read 2026-11-13;
+  agent check; human reviewer pending). PANGAEA `Comment:` prose is kept verbatim per item (meta.comment) for the
+  licence-prose check; the stricter of machine field and prose wins.
+attribution: Roelfsema et al. (University of Queensland), PANGAEA per child dataset (citation in the row)
+citation: doi:10.1594/PANGAEA.877578
+homepage: https://doi.pangaea.de/10.1594/PANGAEA.877578
+version: "PANGAEA.877578+953063"
+params:
+  doi: 10.1594/PANGAEA.877578
+  also: ["953063"]
+  auth: token
+  pool:
+    region: GBR/Australia
+    allowed_licences: [CC-BY-3.0, CC-BY-4.0, CC0-1.0]
+    split_group: "pangaea-roelfsema/{dataset_id}"
+    attribution_fields: [citation, dataset_id, license]
+harvest:
+  route: documented-api
+  api_hosts: [doi.pangaea.de, www.pangaea.de, download.pangaea.de, hs.pangaea.de]
+  evidence_url: https://github.com/pangaea-data-publisher/pangaeapy
+  rate_limit_rps: 1.0
+  policy_hosts: [doi.pangaea.de, www.pangaea.de, download.pangaea.de, hs.pangaea.de]
+  on_tdm_reserved: block-source
+disk_floor_gib: 36.0
+measured:
+  items: 31540
+  bytes: null
+  bytes_basis: 'not measured: PANGAEA tab exports list image names/URLs but no file sizes (listing only, no fetch)'
+  method: PANGAEA search incollection:877578 (26 children, count == totalCount) + 953063, distinct image names per child tab export (mds-pool r3 dry run, 28 requests, 2026-11-13)
+  date: '2026-11-13'
+  per_item_license: 'CC-BY-3.0 on 26 children (28,209 images), CC-BY-4.0 on 953063 (3,331 images); 0 excluded'

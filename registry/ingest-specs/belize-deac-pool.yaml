@@ -1,0 +1,40 @@
+# Belize DEAC reef survey photos (Harvard Dataverse doi:10.7910/DVN/5IOMOW) as unlabeled pretrain-pool imagery (r3).
+# 61 files (60 zips + 1 txt), 106.75 GB, CC0 1.0 per the Dataverse machine field (read 2026-11-13). Zip members are
+# listed from the zips' central directories over HTTP Range (no whole-zip download). Fixed cameras shoot long
+# near-identical series: the split_group is camera/site so a camera never straddles train/eval, and near-duplicates
+# are thinned at curation (curate select), not here.
+id: belize-deac-pool
+adapter: dataverse
+access_class: open
+license: CC0-1.0
+licence_evidence: >-
+  Dataverse API https://dataverse.harvard.edu/api/datasets/:persistentId/versions/:latest?persistentId=doi:10.7910/DVN/5IOMOW
+  data.license.name = CC0 1.0 (read 2026-11-13; agent check; human reviewer pending). The adapter keeps termsOfUse /
+  termsOfAccess prose per item for the licence-prose check.
+attribution: Belize DEAC reef survey photos, Harvard Dataverse doi:10.7910/DVN/5IOMOW (CC0 1.0)
+citation: doi:10.7910/DVN/5IOMOW
+homepage: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/5IOMOW
+version: latest
+params:
+  doi: doi:10.7910/DVN/5IOMOW
+  remote_zip: true
+  include: ["*.jpg", "*.jpeg", "*.JPG", "*.JPEG", "*.png"]
+  pool:
+    region: Caribbean
+    allowed_licences: [CC0-1.0]
+    split_group: "belize-deac/{camera}"       # camera = file-name prefix before "__" (<CAMERA>__<date>__<time>(n).JPG; 39 cameras)
+    split_group_pattern: '^([A-Za-z0-9]+)__\d{4}-\d\d-\d\d__'  # matched on the member basename
+    attribution_fields: [doi, title, license]
+harvest:
+  route: documented-api
+  api_hosts: [dataverse.harvard.edu, dvn-cloud-iqss.s3.amazonaws.com]   # S3 = the documented 303 target of /api/access/datafile
+  evidence_url: https://guides.dataverse.org/en/latest/api/dataaccess.html
+  rate_limit_rps: 1.0
+  policy_hosts: [dataverse.harvard.edu, dvn-cloud-iqss.s3.amazonaws.com]
+  on_tdm_reserved: block-source
+measured:
+  items: 94513
+  method: Dataverse native files API (61 files, 106.75 GB, mds-pool r2a 2026-11-13); 60 zips expanded from their central directories over Range (mds-pool r3, 243 requests), all .jpg
+  bytes: 112391440389
+  date: '2026-11-13'
+disk_floor_gib: 36.0

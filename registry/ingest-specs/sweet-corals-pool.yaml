@@ -1,0 +1,40 @@
+# wildflow/sweet-corals as unlabeled pretrain-pool imagery (r2b). The repo ships loose raw JPGs (no zips),
+# so no remote_zip is needed. Excluded by glob: the Banyuwangi farm nursery-table frames (8,701, not natural
+# reef; CRITICAL-ANALYSIS 5.2) and every `corrected/` colour-corrected copy (6,591, duplicates of Tabuhan P1
+# raw). Pinned to the revision read on 2026-11-13.
+id: sweet-corals-pool
+adapter: hf
+access_class: open
+license: CC-BY-4.0
+licence_evidence: >-
+  HF card https://huggingface.co/datasets/wildflow/sweet-corals/raw/265724cf6f1a6453116f710c86d2dd32b6285c33/README.md:
+  front matter license: cc-by-4.0 and prose "licensed under CC-BY-4.0 - no strings attached, even for commercial use,
+  as long as attribution provided" (read 2026-11-13; agent check; human reviewer pending). Machine field and prose agree.
+attribution: wildflow sweet-corals (doi:10.57967/hf/5162), CC-BY-4.0
+citation: doi:10.57967/hf/5162
+homepage: https://huggingface.co/datasets/wildflow/sweet-corals
+version: "265724cf"
+params:
+  repo: wildflow/sweet-corals
+  revision: 265724cf6f1a6453116f710c86d2dd32b6285c33
+  include: ["indonesia_*/raw/*", "_indonesia_*/raw/*"]
+  exclude: ["indonesia_banyuwangi_farm_*/*", "*/corrected/*", "*.ply", "*.bin"]
+  pool:
+    region: Coral Triangle
+    allowed_licences: [CC-BY-4.0]
+    split_group: "sweet-corals-site/{site}"     # site = first path segment without the leading underscore
+    split_group_pattern: '^_?(indonesia_[a-z]+_p\d+_\d+)/'
+    attribution_fields: [repo, revision, doi, license]
+harvest:
+  route: documented-api                      # D11: the HF Hub API / resolve endpoints
+  api_hosts: [huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co]   # r5: 302 targets of /resolve
+  evidence_url: https://huggingface.co/docs/hub/datasets-downloading
+  rate_limit_rps: 1.0
+  policy_hosts: [huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co]
+  on_tdm_reserved: block-source
+measured:
+  items: 81589
+  method: repo tree 265724cf, indonesia_*/raw JPG minus Banyuwangi farm 8,700 (mds-pool m1 + CRITICAL-ANALYSIS 5.2)
+  bytes_basis: 'repo tree total 250.0 GB declared (approximate; no download)'
+  date: '2026-11-13'
+disk_floor_gib: 36.0
