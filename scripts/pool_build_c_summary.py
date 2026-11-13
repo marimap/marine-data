@@ -1,0 +1,94 @@
+"""Write ``SUMMARY.md`` for a plan-C pool build (r14): per source selected / fetched / failed by
+reason / kept after dedup + privacy / bytes, then the gate verdicts. Read-only over the pool dir.
+
+Usage: pool_build_c_summary.py POOL_DIR [--gates GATES.json] [--exit-codes "host=rc ..."]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+
+def _read(path: Path) -> list[dict]:
+    return pq.read_table(path).to_pylist() if path.is_file() else []
+
+
+def _reason(text: str) -> str:
+    return (text or "").split(":", 1)[0] or "unknown"
+
+
+def summarise(pool: Path) -> list[dict]:
+    selected = Counter(r["source_id"] for r in _read(pool / "selection" / "fetch-rows.parquet"))
+    status = _read(pool / "fetch-status.parquet")
+    kept = Counter(
+        r["source_id"] for r in _read(pool / "pool.parquet") if r.get("status") == "retained"
+    )
+    pool_rows = Counter(r["source_id"] for r in _read(pool / "pool.parquet"))
+    per: dict[str, dict] = {}
+    for s in sorted(set(selected) | {r["source_id"] for r in status}):
+        rows = [r for r in status if r["source_id"] == s]
+        fetched = [r for r in rows if r["status"] == "fetched"]
+        reasons = Counter(
+            f"{r['status']}/{_reason(r['excluded_reason'])}"
+            for r in rows
+            if r["status"] != "fetched"
+        )
+        per[s] = {
+            "source": s,
+            "selected": selected.get(s, 0),
+            "fetched": len(fetched),
+            "failed_by_reason": dict(sorted(reasons.items())),
+            "pool_rows": pool_rows.get(s, 0),
+            "kept": kept.get(s, 0),
+            "bytes": sum(int(r["bytes"] or 0) for r in fetched),
+        }
+    return list(per.values())
+
+
+def render(pool: Path, gates: Path | None, exit_codes: str) -> str:
+    out = ["# Plan C pool build -- summary", "", f"pool dir: `{pool}`"]
+    if exit_codes:
+        out.append(f"fetch exit codes: {exit_codes}")
+    out += ["", "| source | selected | fetched | kept after dedup+privacy | bytes (stored) |"]
+    out.append("|---|---|---|---|---|")
+    rows = summarise(pool)
+    for r in rows:
+        out.append(
+            f"| {r['source']} | {r['selected']} | {r['fetched']} | {r['kept']} | {r['bytes']} |"
+        )
+    out += ["", "## Not fetched, by reason"]
+    for r in rows:
+        why = ", ".join(f"{k}: {v}" for k, v in r["failed_by_reason"].items()) or "none"
+        out.append(f"- {r['source']}: {why}")
+    out += ["", "## Gate"]
+    if gates and gates.is_file():
+        pool_gate = json.loads(gates.read_text()).get("pool", {})
+        out.append("```json")
+        out.append(
+            json.dumps(pool_gate.get("verdicts", pool_gate.get("summary", pool_gate)))[:3000]
+        )
+        out.append("```")
+    else:
+        out.append("GATES.json not found (gate did not run).")
+    return "\n".join(out) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pool_dir")
+    ap.add_argument("--gates", default=None)
+    ap.add_argument("--exit-codes", default="")
+    a = ap.parse_args()
+    pool = Path(a.pool_dir)
+    (pool / "SUMMARY.md").write_text(render(pool, Path(a.gates) if a.gates else None, a.exit_codes))
+    print(f"wrote {pool / 'SUMMARY.md'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

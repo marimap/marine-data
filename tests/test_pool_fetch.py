@@ -159,8 +159,8 @@ def test_zip_members_over_range_and_missing_member(make_site, tmp_path):
     rows.append(FetchRow("s1", "nope", f"{site.base}/z.zip", "z.zip#d/nope.jpg", "zip_member"))
     s = fetch_source("s1", rows, tmp_path, 10_000)
     st = by_item(tmp_path)
-    assert (s["fetched"], s["failed"]) == (3, 1)
-    assert st["nope"]["excluded_reason"] == "member_not_in_zip"
+    assert (s["fetched"], s["failed"], s["not_in_zip"]) == (3, 0, 1)
+    assert (st["nope"]["status"], st["nope"]["excluded_reason"]) == ("not_in_zip", "not_in_zip")
     assert all(rng.startswith("bytes=") for _, rng in site.hits)
 
 

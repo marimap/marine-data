@@ -12,6 +12,11 @@ Every request goes through ``_http.open_url`` (harvest guard, rate limiter, redi
 policy-checked before connecting). Body bytes are counted and capped (:mod:`pool_fetch_io`).
 Output under ``--out``: ``images/<source>/<sha[:2]>/<sha256>.<ext>``, per-source resumable
 ``fetch-status-<source>.jsonl`` + ``fetch-ledger-<source>.json``, merged ``fetch-status.parquet``.
+* ``tar_stream`` -- NO ``url`` (NCRMP): the source's tar shards come from a shard resolver (the
+  ingest spec's repo + ``include``); every shard is streamed once, front to back, the rows'
+  members are kept (resized like any image) and the rest is discarded unwritten; a finished shard
+  is skipped on re-run. Rows in no shard get ``not_in_shard`` -- unless a shard errored, then
+  ``fetch_failed`` (resumable). ``tar_member`` rows with an empty url are read as ``tar_stream``.
 * ``zip_stream`` -- ``url`` is a zip that cannot be range-read (PANGAEA ``allfiles.zip``: no
   Content-Length, Range ignored). Streamed once, front to back, by :mod:`pool_fetch_zipstream`;
   only the rows' members are kept, the rest is discarded unwritten. Rows not in the archive get
@@ -32,7 +37,7 @@ import tarfile
 import time
 import urllib.error
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -50,11 +55,12 @@ from .pool_fetch_resize import (
     check_free,
     resize_image,
 )
+from .pool_fetch_shards import HF_HOST, ShardResolver, ShardState
 from .pool_fetch_zipstream import StreamedMember, ZipStreamError, stream_members
 
 FETCHED, FAILED, CAP, NOT_IN_SHARD = "fetched", "fetch_failed", "cap_reached", "not_in_shard"
 NOT_IN_ZIP = "not_in_zip"
-KINDS = ("file", "zip_member", "tar_member", "zip_stream")
+KINDS = ("file", "zip_member", "tar_member", "zip_stream", "tar_stream")
 MIN_STREAM_INTERVAL_S = 1.0
 CHUNK = 1 << 20
 ZIP_BATCH = 50
@@ -198,6 +204,7 @@ class _Run:
         self.log = StatusLog(out, source)
         self.failures = 0
         self.aborted: str | None = None
+        self.shards: list[str] = []  # tar_stream: resolved once, after the harvest installer
 
     def ok(self, row: FetchRow, data: bytes) -> None:
         check_free(self.out, self.min_free_bytes)  # raises DiskLow before anything is written
@@ -230,20 +237,30 @@ class _Run:
             self.ok(row, _read_all(resp))
 
     def fetch_zip(self, url: str, rows: Sequence[FetchRow]) -> None:
-        names = {r.member.split("#", 1)[-1]: r for r in rows}
+        """Members are resolved from the zip's central directory: the exact entry name, else a
+        UNIQUE basename match (Seatizen rows carry the bare file name); none -> ``not_in_zip``."""
         rz = RemoteZip(url, self.http).open()
         present = {m.name: m for m in rz.members()}
-        want = []
-        for n, r in names.items():
-            m = present.get(n)
-            if m is None:
-                self.fail(r, "member_not_in_zip")
-            elif m.flags & 0x1 or m.method not in (0, 8):
+        base: dict[str, list[str]] = {}
+        for name in present:
+            base.setdefault(name.rsplit("/", 1)[-1], []).append(name)
+        names: dict[str, FetchRow] = {}
+        for r in rows:
+            want = r.member.split("#", 1)[-1]
+            hits = [want] if want in present else base.get(want.rsplit("/", 1)[-1], [])
+            if not hits:
+                self.log.add(r, NOT_IN_ZIP, reason=NOT_IN_ZIP)
+            elif len(hits) > 1:
+                self.fail(r, f"ambiguous_member_in_zip: {len(hits)} entries named {want}")
+            elif hits[0] in names:
+                self.fail(r, f"duplicate_member_in_zip: {hits[0]}")
+            elif (m := present[hits[0]]).flags & 0x1 or m.method not in (0, 8):
                 self.fail(r, f"unsupported_zip_member: method {m.method}, flags {m.flags:#x}")
             else:
-                want.append(n)
-        for i in range(0, len(want), ZIP_BATCH):
-            for name, data in rz.read_members(want[i : i + ZIP_BATCH]):
+                names[hits[0]] = r
+        want_names = list(names)
+        for i in range(0, len(want_names), ZIP_BATCH):
+            for name, data in rz.read_members(want_names[i : i + ZIP_BATCH]):
                 self.ok(names[name], data)
 
     def fetch_zip_stream(self, url: str, rows: Sequence[FetchRow]) -> None:
@@ -312,6 +329,53 @@ class _Run:
             if name not in seen:
                 self.log.add(row, NOT_IN_SHARD, reason="not_in_shard")
 
+    def fetch_tar_stream(self, rows: Sequence[FetchRow], sleep: Callable[[float], None]) -> None:
+        """Stream every unfinished shard once; keep the members the rows name (by member name)."""
+        wanted = {r.member: r for r in rows if r.key not in self.log.session}
+        state = ShardState(self.out, self.source)
+        seen: set[str] = set()
+        errors: list[str] = []
+        first = True
+        for shard in self.shards:
+            if len(seen) == len(wanted):
+                break
+            if shard in state.done:
+                continue
+            if not first:
+                sleep(MIN_STREAM_INTERVAL_S)  # one shard at a time, >= 1 s apart
+            first = False
+            try:
+                self._stream_shard(shard, wanted, seen)
+                state.mark(shard)
+            except (urllib.error.URLError, tarfile.TarError, OSError) as exc:
+                if is_throttle(exc):
+                    raise
+                errors.append(f"{shard.rsplit('/', 1)[-1]}: {_reason(exc)}")
+        for name, row in wanted.items():
+            if name in seen:
+                continue
+            if errors:
+                self.fail(row, f"shard_error: {'; '.join(errors)[:300]}")
+            else:
+                self.log.add(row, NOT_IN_SHARD, reason="not_in_shard")
+        self.log.save_ledger(self.counter.used)
+
+    def _stream_shard(self, url: str, wanted: dict[str, FetchRow], seen: set[str]) -> None:
+        with self.http.open_url(url) as resp, tarfile.open(fileobj=resp, mode="r|") as tf:
+            for info in tf:
+                row = wanted.get(info.name)
+                if row is None or info.name in seen or not info.isfile():
+                    continue
+                seen.add(info.name)
+                if info.size > MAX_MEMBER:
+                    self.fail(row, f"member_too_large: {info.size}")
+                else:
+                    fh = tf.extractfile(info)
+                    assert fh is not None
+                    self.ok(row, fh.read())
+                if len(seen) == len(wanted):
+                    return  # everything wanted is in: close the connection, skip the rest
+
 
 def _with_backoff(
     run: _Run, kind: str, url: str | None, pending: list[FetchRow], sleep: Callable[[float], None]
@@ -328,6 +392,8 @@ def _with_backoff(
                 run.fetch_zip(str(url), todo)
             elif kind == "zip_stream":
                 run.fetch_zip_stream(str(url), todo)
+            elif kind == "tar_stream":
+                run.fetch_tar_stream(todo, sleep)
             else:
                 run.fetch_tar(str(url), todo)
             return
@@ -346,6 +412,11 @@ def _groups(rows: Sequence[FetchRow]) -> list[tuple[str, str | None, list[FetchR
             raise ValueError(f"{r.source_id}/{r.item_id}: kind {r.kind!r} not in {KINDS}")
         if r.kind == "file":
             units.append(("file", None, [r]))
+        elif r.kind == "tar_stream":
+            if ("tar_stream", "") not in index:
+                index[("tar_stream", "")] = []
+                units.append(("tar_stream", None, index[("tar_stream", "")]))
+            index[("tar_stream", "")].append(r)
         elif (r.kind, r.url) in index:
             index[(r.kind, r.url)].append(r)
         else:
@@ -364,6 +435,8 @@ def fetch_source(
     dataset_cap: int | None = None,
     resize: ResizeSpec | None = None,
     min_free_bytes: int = 0,
+    shard_resolver: ShardResolver | None = None,
+    stream_max_missing: float | None = None,
     http_module: Any = _http,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
@@ -371,10 +444,21 @@ def fetch_source(
 
     One process per download host: a lock per host under ``out/.locks`` is taken before any
     request and ``HostLocked`` is raised if another process holds it.
+
+    ``shard_resolver(source, http)`` lists the shard urls for ``tar_stream`` rows (required for
+    them; they lock ``huggingface.co``). ``stream_max_missing`` (e.g. 0.10): when the FIRST
+    ``zip_stream`` archive of this run ends with more than that share of its rows ``not_in_zip``,
+    the process stops and every row left is ``fetch_failed`` with the reason (the basename
+    assumption failed); the rows already logged stay.
     """
     out.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
-    with HostLocks(out, {host_of(r.url) for r in rows}):
+    hosts = {host_of(r.url) for r in rows}
+    if any(r.kind == "tar_stream" for r in rows):
+        if shard_resolver is None:
+            raise ValueError("tar_stream rows need a shard_resolver")
+        hosts.add(HF_HOST)
+    with HostLocks(out, hosts):
         return _fetch_locked(
             source,
             rows,
@@ -386,6 +470,8 @@ def fetch_source(
             dataset_cap,
             resize,
             min_free_bytes,
+            shard_resolver,
+            stream_max_missing,
         )
 
 
@@ -400,6 +486,8 @@ def _fetch_locked(
     dataset_cap: int | None = None,
     resize: ResizeSpec | None = None,
     min_free_bytes: int = 0,
+    shard_resolver: ShardResolver | None = None,
+    stream_max_missing: float | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     counter = WireCounter(max_bytes, StatusLog(out, source).wire_bytes())
@@ -419,10 +507,13 @@ def _fetch_locked(
     try:
         if installer is not None:
             installer(source)
+        if shard_resolver is not None and any(r.kind == "tar_stream" for r in todo):
+            run.shards = shard_resolver(source, run.http)
         for kind, url, group in _groups(todo):
             if stop or run.aborted:
                 break
             pending = [r for r in group if not run.log.done(r, out)]
+            first_stream = kind == "zip_stream" and bool(pending) and not streamed
             if kind == "zip_stream" and pending:
                 if streamed:
                     sleep(MIN_STREAM_INTERVAL_S)  # one archive at a time, >= 1 s apart
@@ -430,6 +521,15 @@ def _fetch_locked(
             try:
                 check_free(out, min_free_bytes)
                 _with_backoff(run, kind, url, pending, sleep)
+                if first_stream and stream_max_missing is not None:
+                    missing = sum(run.log.rows[r.key]["status"] == NOT_IN_ZIP for r in pending)
+                    if missing / len(pending) > stream_max_missing:
+                        stop = (
+                            FAILED,
+                            "stream_basename_assumption_failed: "
+                            f"{missing}/{len(pending)} rows not_in_zip in the first archive "
+                            f"(> {stream_max_missing:.0%}); source stopped",
+                        )
             except DiskLow as exc:
                 stop = (DISK_LOW, str(exc))
             except CapReached as exc:
@@ -503,6 +603,10 @@ def rows_from_table(path: Path, sources: Sequence[str] | None = None) -> list[Fe
         FetchRow(*(str(c[k] or "") for k in ("source_id", "item_id", "url", "member", "kind")))
         for c in cols
         if not want or c["source_id"] in want
+    ]
+    # r13 tables wrote url-less NCRMP rows as tar_member; there is no shard url to stream
+    rows = [
+        replace(r, kind="tar_stream") if r.kind == "tar_member" and not r.url else r for r in rows
     ]
     seen: set[tuple[str, str]] = set()
     for r in rows:  # r6: a basename item_id collides across folders and corrupts the join

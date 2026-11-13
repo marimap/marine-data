@@ -9,8 +9,8 @@ One row per selected image: ``source_id, item_id, url, member, kind`` (see ``poo
   prefix inside the zip does not matter). A member the archive does not contain ends as
   ``not_in_zip`` at fetch time and is counted there, never dropped.
 * ``member`` holds ``<zip>#<entry>`` (Belize on Dataverse): ``zip_member``, url = the zip.
-* no url (NCRMP on HF tar shards; the shard url is resolved by the fetch plan): ``tar_member``
-  with an empty url -- ``pool fetch`` will not accept it until a url is filled in.
+* no url (NCRMP on HF tar shards): ``tar_stream`` -- ``pool fetch`` lists the source's shards from
+  its ingest spec and streams each once, keeping the rows' members by name.
 * url ending ``.zip`` or ``/content`` (Zenodo zip file): ``zip_member``.
 * otherwise ``file`` (HF resolve urls).
 """
@@ -48,7 +48,7 @@ def fetch_row(rec: dict[str, Any]) -> dict[str, str]:
     elif "#" in member:
         kind = "zip_member"
     elif not url:
-        kind = "tar_member"
+        kind = "tar_stream"
     elif url.endswith((".zip", "/content")):
         kind = "zip_member"
     else:

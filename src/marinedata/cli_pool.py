@@ -46,6 +46,27 @@ def make_installer(specs_dir: Path, out: Path):  # type: ignore[no-untyped-def]
     return install
 
 
+def make_shard_resolver(specs_dir: Path):  # type: ignore[no-untyped-def]
+    """``tar_stream`` sources: shard urls from the ingest spec (hf: repo, version, include)."""
+
+    def resolve(source: str, http) -> list[str]:  # type: ignore[no-untyped-def]
+        from .ingest_source import IngestSpec
+        from .pool_fetch_shards import hf_shard_urls
+
+        spec = IngestSpec.load(specs_dir / f"{source}.yaml")
+        repo = spec.params.get("repo")
+        if spec.adapter != "hf" or not repo:
+            raise ValueError(f"{source}: tar_stream needs an hf spec with params.repo")
+        shards = hf_shard_urls(
+            repo, spec.version or "main", list(spec.params.get("include") or ["*.tar"]), http
+        )
+        if not shards:
+            raise ValueError(f"{source}: no shard matches params.include in {repo}")
+        return shards
+
+    return resolve
+
+
 def run_fetch(args: argparse.Namespace) -> int:
     out = Path(args.out)
     rows = rows_from_table(Path(args.selection), args.source)
@@ -66,6 +87,8 @@ def run_fetch(args: argparse.Namespace) -> int:
                 dataset_cap=args.max_bytes_per_dataset,
                 resize=resize,
                 min_free_bytes=int(args.min_free_gb * 1e9),
+                shard_resolver=make_shard_resolver(Path(args.specs)),
+                stream_max_missing=args.stream_max_missing,
             )
             for s in sources
         ]
@@ -229,6 +252,14 @@ def add_pool_subparser(sub: argparse._SubParsersAction) -> None:
         type=float,
         default=30.0,
         help="stop (status disk_low, resumable) when free space on --out's volume is below this",
+    )
+    q.add_argument(
+        "--stream-max-missing",
+        type=float,
+        default=0.10,
+        metavar="FRAC",
+        help="stop the source when more than this share of its FIRST zip_stream archive's rows "
+        "is not_in_zip (the basename assumption failed); default 0.10",
     )
     q.add_argument("--source", action="append", help="only this source_id (repeatable)")
     q.add_argument("--specs", default="registry/ingest-specs", help="ingest spec directory")

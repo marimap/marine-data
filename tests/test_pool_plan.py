@@ -121,7 +121,7 @@ def test_fetch_row_kinds():
     assert z["kind"] == "zip_member"
     assert (
         fetch_row({"id": "x", "source_id": "n", "url": None, "member": "images/x.jpg"})["kind"]
-        == "tar_member"
+        == "tar_stream"
     )
     assert (
         fetch_row(
