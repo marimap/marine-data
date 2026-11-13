@@ -63,6 +63,8 @@ NOT_IN_ZIP = "not_in_zip"
 EXCLUDED = "excluded"  # a recorded excluded_reason, nothing to fetch (the zip does not exist)
 NO_ZIP_REASON = "pangaea_no_allfiles_zip"
 DEADLINE_REASON = "pangaea_deadline"  # per-image run hit its deadline; resumable (not "done")
+UNAVAILABLE_REASON = "pangaea_unavailable"  # still 503 after 30 min (recall window); resumable
+RESUMABLE_REASONS = (DEADLINE_REASON, UNAVAILABLE_REASON)
 _HTTP_404 = "HTTPError: HTTP Error 404"
 KINDS = ("file", "zip_member", "tar_member", "zip_stream", "tar_stream")
 MIN_STREAM_INTERVAL_S = 1.0
@@ -119,7 +121,7 @@ class StatusLog:
             return True  # timed out twice: not retried again
         return bool(
             rec
-            and rec["excluded_reason"] != DEADLINE_REASON
+            and rec["excluded_reason"] not in RESUMABLE_REASONS
             and rec["status"] in (FETCHED, NOT_IN_SHARD, NOT_IN_ZIP, EXCLUDED)
             and _present(rec, out)
         )

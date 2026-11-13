@@ -26,6 +26,7 @@ import time
 import urllib.error
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from .pool_fetch import (
 from .pool_fetch_guard import HostLocks, is_throttle, retry_after_of
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
 from .pool_fetch_resize import DISK_LOW, DiskLow, ResizeSpec, check_free
+from .pool_fetch_window import run_window
 
 MIN_INTERVAL_S = 1.0
 BACKOFF_BASE_S = 10.0
@@ -188,6 +190,7 @@ def fetch_perimage(
     http_module: Any = _http,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    recall_window: int = 0,
 ) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
@@ -204,6 +207,7 @@ def fetch_perimage(
             http_module,
             sleep,
             clock,
+            recall_window,
         )
 
 
@@ -219,6 +223,7 @@ def _run(
     http_module,
     sleep,
     clock,
+    recall_window=0,
 ) -> dict[str, Any]:
     t0 = clock()
     log = StatusLog(out, perimage_name(source))
@@ -240,10 +245,23 @@ def _run(
     consecutive = 0  # consecutive throttled requests
     last_ok = clock()  # last success (run start counts: the 60 min window starts here)
     last = None
+    wstats = None
     try:
         if installer is not None:
             installer(source)
-        for row in todo:
+        if recall_window > 0:
+            stop, hit_deadline, wstats = run_window(
+                todo,
+                run,
+                recall_window,
+                out=out,
+                min_free_bytes=min_free_bytes,
+                deadline=deadline,
+                sleep=sleep,
+                clock=clock,
+                retry_after_of=retry_after_of,
+            )
+        for row in [] if recall_window > 0 else todo:
             if stop or run.aborted:
                 break
             tries = 0
@@ -298,7 +316,11 @@ def _run(
     run.log.save_ledger(counter.used)
     status = [run.log.rows[r.key] for r in rows]
     count = lambda s: sum(x["status"] == s for x in status)  # noqa: E731
+    extra = {}
+    if wstats is not None:
+        extra = {"window": asdict(wstats), "pangaea_unavailable": wstats.unavailable}
     return {
+        **extra,
         "source_id": source,
         "requested": len(rows),
         "fetched": count("fetched"),

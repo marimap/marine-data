@@ -92,6 +92,7 @@ $FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
 # r17: the 26 child datasets have no allfiles.zip, so PANGAEA runs per image (paced, one at a
 # time) AFTER the zip-route process for 953063 (if one is still alive) has exited. The deadline
 # is "every other fetch exited + 6 h"; rows left are excluded `pangaea_deadline` (resumable).
+# r19: RECALL_WINDOW=N (env, default 0) keeps N 503'd rows waiting while the next are asked for.
 # r18: 953063 (zip route) is retried first for its 528 timed-out rows (cap 63 GB counts the 17.2 GB
 # already spent; written members are skipped), then per image. Caps (decimal GB): hf 130 + 35,
 # dataverse 28, zenodo 68, pangaea zip 63, pangaea per-image 96 = 420 <= 420.
@@ -101,7 +102,8 @@ launch download.pangaea.de "$LOGS/fetch-pangaea-perimage.log" \
 $FETCH --source pangaea-roelfsema-pool --max-bytes 63GB; \
 exec $MD pool fetch-perimage --selection $OUT/selection/fetch-rows.parquet --out $OUT \
 --source pangaea-roelfsema-pool --max-bytes 96GB --max-side 1024 --jpeg-quality 90 \
---min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6"
+--min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6 \
+--recall-window ${RECALL_WINDOW:-0}"
 launch dataverse.harvard.edu "$LOGS/fetch-dataverse.log" \
   "exec $FETCH --source belize-deac-pool --max-bytes 28GB"
 launch zenodo.org "$LOGS/fetch-zenodo.log" \

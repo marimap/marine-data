@@ -53,6 +53,7 @@ def run_perimage(args: argparse.Namespace) -> int:
             resize=resize,
             min_free_bytes=int(args.min_free_gb * 1e9),
             deadline=deadline,
+            recall_window=args.recall_window,
         )
     except HostLocked as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -84,6 +85,12 @@ def add_perimage_subparser(psub: argparse._SubParsersAction, parse_bytes) -> Non
         type=float,
         default=6.0,
         help="stop this long after every other fetch has exited (rows left: pangaea_deadline)",
+    )
+    q.add_argument(
+        "--recall-window",
+        type=int,
+        default=0,
+        help="rows kept waiting on a 503 while the next ones are asked for (0 = one at a time)",
     )
     q.add_argument("--specs", default="registry/ingest-specs")
     q.set_defaults(func=run_perimage)
