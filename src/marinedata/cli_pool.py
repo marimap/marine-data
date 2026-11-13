@@ -56,7 +56,12 @@ def run_fetch(args: argparse.Namespace) -> int:
     try:
         summaries = [
             fetch_source(
-                s, [r for r in rows if r.source_id == s], out, args.max_bytes, installer=installer
+                s,
+                [r for r in rows if r.source_id == s],
+                out,
+                args.max_bytes,
+                installer=installer,
+                dataset_cap=args.max_bytes_per_dataset,
             )
             for s in sources
         ]
@@ -197,6 +202,12 @@ def add_pool_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--selection", required=True, help="parquet: source_id,item_id,url,member,kind")
     q.add_argument("--out", required=True, help="pool directory (also holds harvest-policy.json)")
     q.add_argument("--max-bytes", required=True, type=parse_bytes, help="per source, e.g. 3GB")
+    q.add_argument(
+        "--max-bytes-per-dataset",
+        type=parse_bytes,
+        default=None,
+        help="wire-byte cap for one streamed zip_stream archive (rows left: cap_reached)",
+    )
     q.add_argument("--source", action="append", help="only this source_id (repeatable)")
     q.add_argument("--specs", default="registry/ingest-specs", help="ingest spec directory")
     q.set_defaults(func=run_fetch)

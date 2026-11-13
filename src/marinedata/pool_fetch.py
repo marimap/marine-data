@@ -12,6 +12,13 @@ Every request goes through ``_http.open_url`` (harvest guard, rate limiter, redi
 policy-checked before connecting). Body bytes are counted and capped (:mod:`pool_fetch_io`).
 Output under ``--out``: ``images/<source>/<sha[:2]>/<sha256>.<ext>``, per-source resumable
 ``fetch-status-<source>.jsonl`` + ``fetch-ledger-<source>.json``, merged ``fetch-status.parquet``.
+* ``zip_stream`` -- ``url`` is a zip that cannot be range-read (PANGAEA ``allfiles.zip``: no
+  Content-Length, Range ignored). Streamed once, front to back, by :mod:`pool_fetch_zipstream`;
+  only the rows' members are kept, the rest is discarded unwritten. Rows not in the archive get
+  ``not_in_zip``. ``dataset_cap`` bounds the wire bytes of one archive (``cap_reached`` for the
+  rows left); a finished archive is skipped on re-run; >= ``MIN_STREAM_INTERVAL_S`` between
+  archives.
+
 Every row ends with a status and, unless fetched, an ``excluded_reason`` -- none is dropped.
 """
 
@@ -34,9 +41,12 @@ from .adapters.remote_zip import RemoteZip, RemoteZipError
 from .harvest.policy import HarvestRefused, PolicyMissing
 from .pool_fetch_guard import MAX_ROW_RETRIES, HostLocks, backoff_delay, host_of, is_throttle
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
+from .pool_fetch_zipstream import StreamedMember, ZipStreamError, stream_members
 
 FETCHED, FAILED, CAP, NOT_IN_SHARD = "fetched", "fetch_failed", "cap_reached", "not_in_shard"
-KINDS = ("file", "zip_member", "tar_member")
+NOT_IN_ZIP = "not_in_zip"
+KINDS = ("file", "zip_member", "tar_member", "zip_stream")
+MIN_STREAM_INTERVAL_S = 1.0
 CHUNK = 1 << 20
 ZIP_BATCH = 50
 MAX_MEMBER = 256 << 20
@@ -84,7 +94,9 @@ class StatusLog:
 
     def done(self, row: FetchRow, out: Path) -> bool:
         rec = self.rows.get(row.key)
-        return bool(rec and rec["status"] in (FETCHED, NOT_IN_SHARD) and _present(rec, out))
+        return bool(
+            rec and rec["status"] in (FETCHED, NOT_IN_SHARD, NOT_IN_ZIP) and _present(rec, out)
+        )
 
     def add(self, row: FetchRow, status: str, **extra: Any) -> dict[str, Any]:
         rec = {
@@ -106,7 +118,9 @@ class StatusLog:
 
 
 def _present(rec: dict[str, Any], out: Path) -> bool:
-    return rec["status"] == NOT_IN_SHARD or bool(rec["path"] and (out / rec["path"]).is_file())
+    return rec["status"] in (NOT_IN_SHARD, NOT_IN_ZIP) or bool(
+        rec["path"] and (out / rec["path"]).is_file()
+    )
 
 
 def store_image(out: Path, source: str, member: str, data: bytes) -> tuple[str, str]:
@@ -133,9 +147,39 @@ def _reason(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {str(exc)[:200]}"
 
 
+class _DatasetCap(RuntimeError):
+    """One archive spent its own byte budget (the source-wide cap may still have room)."""
+
+
+class _CappedBody:
+    """Response proxy that stops one archive after ``limit`` more wire bytes."""
+
+    def __init__(self, inner: Any, counter: WireCounter, limit: int | None) -> None:
+        self._inner, self._counter = inner, counter
+        self._stop = None if limit is None else counter.used + limit
+
+    def read(self, n: int = -1) -> bytes:
+        if self._stop is None:
+            return bytes(self._inner.read(n))
+        room = self._stop - self._counter.used
+        if room <= 0:  # budget spent: only more bytes (not the end of the body) is a breach
+            if self._inner.read(1):
+                raise _DatasetCap("dataset cap reached")
+            return b""
+        return bytes(self._inner.read(room if n is None or n < 0 else min(n, room)))
+
+
 class _Run:
-    def __init__(self, source: str, out: Path, counter: WireCounter, http: CountingHttp) -> None:
+    def __init__(
+        self,
+        source: str,
+        out: Path,
+        counter: WireCounter,
+        http: CountingHttp,
+        dataset_cap: int | None = None,
+    ) -> None:
         self.source, self.out, self.counter, self.http = source, out, counter, http
+        self.dataset_cap = dataset_cap
         self.log = StatusLog(out, source)
         self.failures = 0
         self.aborted: str | None = None
@@ -176,6 +220,53 @@ class _Run:
             for name, data in rz.read_members(want[i : i + ZIP_BATCH]):
                 self.ok(names[name], data)
 
+    def fetch_zip_stream(self, url: str, rows: Sequence[FetchRow]) -> None:
+        wanted = {r.member.split("#", 1)[-1]: r for r in rows}
+        base: dict[str, list[str]] = {}
+        for n in wanted:
+            base.setdefault(n.rsplit("/", 1)[-1], []).append(n)
+        seen: set[str] = set()
+
+        def resolve(name: str) -> str | None:
+            if name in wanted:
+                return name
+            hit = base.get(name.rsplit("/", 1)[-1], [])
+            return hit[0] if len(hit) == 1 and hit[0] not in seen else None
+
+        def record(m: StreamedMember) -> None:
+            key = resolve(m.name)
+            if key is None or key in seen:
+                return
+            seen.add(key)
+            if m.error or m.data is None:
+                self.fail(wanted[key], m.error or "fetch_failed")
+            else:
+                self.ok(wanted[key], m.data)
+
+        try:
+            with self.http.open_url(url) as resp:
+                body = _CappedBody(resp, self.counter, self.dataset_cap)
+                for m in stream_members(body, lambda n: resolve(n) is not None, MAX_MEMBER):
+                    record(m)
+                    if len(seen) == len(wanted):
+                        break  # everything wanted is in: close the connection, skip the rest
+        except _DatasetCap as exc:
+            for key, r in wanted.items():
+                if key not in seen:
+                    self.log.add(r, CAP, reason=f"dataset_cap: {exc}")
+            self.log.save_ledger(self.counter.used)
+            return
+        except ZipStreamError as exc:
+            for key, r in wanted.items():
+                if key not in seen:
+                    self.fail(r, f"zip_stream_error: {_reason(exc)}")
+            self.log.save_ledger(self.counter.used)
+            return
+        for key, r in wanted.items():
+            if key not in seen:
+                self.log.add(r, NOT_IN_ZIP, reason=NOT_IN_ZIP)
+        self.log.save_ledger(self.counter.used)
+
     def fetch_tar(self, url: str, rows: Sequence[FetchRow]) -> None:
         wanted = {r.member: r for r in rows}
         seen: set[str] = set()
@@ -209,6 +300,8 @@ def _with_backoff(
                 run.fetch_file(todo[0])
             elif kind == "zip_member":
                 run.fetch_zip(str(url), todo)
+            elif kind == "zip_stream":
+                run.fetch_zip_stream(str(url), todo)
             else:
                 run.fetch_tar(str(url), todo)
             return
@@ -242,6 +335,7 @@ def fetch_source(
     max_bytes: int,
     *,
     installer: Installer | None = None,
+    dataset_cap: int | None = None,
     http_module: Any = _http,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
@@ -253,7 +347,9 @@ def fetch_source(
     out.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
     with HostLocks(out, {host_of(r.url) for r in rows}):
-        return _fetch_locked(source, rows, out, max_bytes, installer, http_module, sleep)
+        return _fetch_locked(
+            source, rows, out, max_bytes, installer, http_module, sleep, dataset_cap
+        )
 
 
 def _fetch_locked(
@@ -264,13 +360,15 @@ def _fetch_locked(
     installer: Installer | None,
     http_module: Any,
     sleep: Callable[[float], None],
+    dataset_cap: int | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     counter = WireCounter(max_bytes, StatusLog(out, source).wire_bytes())
-    run = _Run(source, out, counter, CountingHttp(counter, http_module))
+    run = _Run(source, out, counter, CountingHttp(counter, http_module), dataset_cap)
     todo = [r for r in rows if not run.log.done(r, out)]
     start_used = counter.used
     stop: tuple[str, str] | None = None  # (status, reason) applied to every row left over
+    streamed = False
     try:
         if installer is not None:
             installer(source)
@@ -278,6 +376,10 @@ def _fetch_locked(
             if stop or run.aborted:
                 break
             pending = [r for r in group if not run.log.done(r, out)]
+            if kind == "zip_stream" and pending:
+                if streamed:
+                    sleep(MIN_STREAM_INTERVAL_S)  # one archive at a time, >= 1 s apart
+                streamed = True
             try:
                 _with_backoff(run, kind, url, pending, sleep)
             except CapReached as exc:
@@ -287,6 +389,7 @@ def _fetch_locked(
             except (
                 PolicyMissing,
                 RemoteZipError,
+                ZipStreamError,
                 urllib.error.URLError,
                 tarfile.TarError,
                 OSError,
@@ -307,11 +410,12 @@ def _fetch_locked(
     status = [run.log.rows[r.key]["status"] for r in rows]
     return {
         "source_id": source,
-        "requested": sum(s != NOT_IN_SHARD for s in status),
+        "requested": sum(s not in (NOT_IN_SHARD, NOT_IN_ZIP) for s in status),
         "fetched": status.count(FETCHED),
         "failed": status.count(FAILED),
         "cap_reached": status.count(CAP),
         "not_in_shard": status.count(NOT_IN_SHARD),
+        "not_in_zip": status.count(NOT_IN_ZIP),
         "wire_bytes": counter.used,
         "wire_bytes_this_run": counter.used - start_used,
         "cap": counter.cap,

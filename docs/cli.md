@@ -59,7 +59,7 @@ Generated from the argparse tree by `scripts/gen_cli_docs.py` (run `make docs`);
 | `marinedata mirror` | command | Plan a copy into our own storage; reports what is refused and why | `--attribution`, `--target` |
 | `marinedata pool` | group | Pretrain-pool helpers |  |
 | `marinedata pool assemble` | command | fetch-status + metadata tables -> pool.parquet / pool-context.json / embeddings | `--decon-min-cos`, `--dup-min-cos`, `--embedding`, `--eval-images`, `--exclude-person`, `--face-weights`, `--heldout-keys`, `--metadata`, `--person-weights`, `--pool-config`, `--pool-dir`, `--weights` |
-| `marinedata pool fetch` | command | Download a sampled selection under a hard byte cap | `--max-bytes`, `--out`, `--selection`, `--source`, `--specs` |
+| `marinedata pool fetch` | command | Download a sampled selection under a hard byte cap | `--max-bytes`, `--max-bytes-per-dataset`, `--out`, `--selection`, `--source`, `--specs` |
 | `marinedata privacy-scan` | command | Scan HF-build image shards for identifiable faces / people (WP-5b) | `--batch-size`, `--face-weights`, `--flush-every`, `--input`, `--limit`, `--output`, `--person-weights` |
 | `marinedata quality` | command | score per-sample image quality (D9) | `--out`, `--workers` |
 | `marinedata registry` | group | Registry pointer checks against the bucket |  |
