@@ -47,6 +47,7 @@ from .pool_fetch import (
 from .pool_fetch_guard import HostLocks, is_throttle, retry_after_of
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
 from .pool_fetch_ledger import ledger_flush
+from .pool_fetch_net import NetworkDownTimeout, is_network_down, tcp_probe, wait_for_connectivity
 from .pool_fetch_resize import DISK_LOW, DiskLow, ResizeSpec, check_free
 from .pool_fetch_window import REVISIT_AFTER_S, run_window
 
@@ -193,6 +194,8 @@ def fetch_perimage(
     clock: Callable[[], float] = time.monotonic,
     recall_window: int = 0,
     revisit_after: float = REVISIT_AFTER_S,
+    cap_fn: Callable[[], int] | None = None,
+    probe: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
@@ -211,6 +214,8 @@ def fetch_perimage(
             clock,
             recall_window,
             revisit_after,
+            cap_fn,
+            probe,
         )
 
 
@@ -228,10 +233,12 @@ def _run(
     clock,
     recall_window=0,
     revisit_after=REVISIT_AFTER_S,
+    cap_fn=None,
+    probe=None,
 ) -> dict[str, Any]:
     t0 = clock()
     log = StatusLog(out, perimage_name(source))
-    counter = WireCounter(max_bytes, log.wire_bytes())
+    counter = WireCounter(max_bytes, log.wire_bytes(), cap_fn=cap_fn)
     run = _Run(
         source,
         out,
@@ -292,6 +299,15 @@ def _run(
                 except HarvestRefused as exc:
                     stop = (FAILED, f"harvest_refused: {_reason(exc)}")
                 except (PolicyMissing, urllib.error.URLError, OSError, RuntimeError) as exc:
+                    if is_network_down(exc):  # offline, not a failed unit: wait, ask again
+                        try:
+                            wait_for_connectivity(
+                                lambda: deadline() or (probe or tcp_probe)(), sleep
+                            )
+                        except NetworkDownTimeout as down:
+                            stop = (FAILED, f"network_down: {down}")
+                            break
+                        continue
                     if not is_throttle(exc):
                         run.fail(row, _reason(exc))
                         consecutive = 0

@@ -7,7 +7,9 @@ import json
 import re
 import sys
 import time
+import traceback
 from pathlib import Path
+from typing import Any
 
 from .pool_fetch import fetch_source, merge_status, rows_from_table
 from .pool_fetch_guard import HostLocked
@@ -67,6 +69,9 @@ def make_shard_resolver(specs_dir: Path):  # type: ignore[no-untyped-def]
     return resolve
 
 
+EXIT_CRASHED = 4  # >= 2: the build script treats it as a broken fetch process
+
+
 def run_fetch(args: argparse.Namespace) -> int:
     out = Path(args.out)
     rows = rows_from_table(Path(args.selection), args.source)
@@ -76,28 +81,36 @@ def run_fetch(args: argparse.Namespace) -> int:
     sources = sorted({r.source_id for r in rows})
     installer = make_installer(Path(args.specs), out)
     resize = ResizeSpec(args.max_side, args.jpeg_quality) if args.max_side else None
-    try:
-        summaries = [
-            fetch_source(
-                s,
-                [r for r in rows if r.source_id == s],
-                out,
-                args.max_bytes,
-                installer=installer,
-                dataset_cap=args.max_bytes_per_dataset,
-                resize=resize,
-                min_free_bytes=int(args.min_free_gb * 1e9),
-                shard_resolver=make_shard_resolver(Path(args.specs)),
-                stream_max_missing=args.stream_max_missing,
+    summaries: list[dict[str, Any]] = []
+    crashed: list[str] = []
+    for s in sources:
+        try:
+            summaries.append(
+                fetch_source(
+                    s,
+                    [r for r in rows if r.source_id == s],
+                    out,
+                    args.max_bytes,
+                    installer=installer,
+                    dataset_cap=args.max_bytes_per_dataset,
+                    resize=resize,
+                    min_free_bytes=int(args.min_free_gb * 1e9),
+                    shard_resolver=make_shard_resolver(Path(args.specs)),
+                    stream_max_missing=args.stream_max_missing,
+                )
             )
-            for s in sources
-        ]
-    except HostLocked as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 3
+        except HostLocked as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 3
+        except Exception:  # r22: a source step that raises must not exit 0/1 ("some rows failed")
+            print(f"error: source {s} raised:\n{traceback.format_exc()}", file=sys.stderr)
+            crashed.append(s)
     merge_status(out)
     for s in summaries:
         print(json.dumps(s, sort_keys=True))
+    if crashed:
+        print(f"error: {len(crashed)} source step(s) raised: {', '.join(crashed)}", file=sys.stderr)
+        return EXIT_CRASHED
     return (
         0
         if all(s["failed"] == 0 and s["cap_reached"] == 0 and s["disk_low"] == 0 for s in summaries)

@@ -212,7 +212,7 @@ def test_parse_bytes():
     assert parse_bytes("1234") == 1234
 
 
-def test_unsupported_zip_member_fails_alone_not_its_neighbours(make_site, tmp_path):
+def test_lzma_zip_member_is_fetched_with_its_neighbours(make_site, tmp_path):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("a.jpg", b"a" * 100, compress_type=zipfile.ZIP_STORED)
@@ -221,5 +221,5 @@ def test_unsupported_zip_member_fails_alone_not_its_neighbours(make_site, tmp_pa
     rows = [FetchRow("s1", n, f"{site.base}/z.zip", f"z.zip#{n}.jpg", "zip_member") for n in "ab"]
     s = fetch_source("s1", rows, tmp_path, 10_000)
     st = by_item(tmp_path)
-    assert (s["fetched"], s["failed"]) == (1, 1)
-    assert "method 14" in st["b"]["excluded_reason"]
+    assert (s["fetched"], s["failed"]) == (2, 0)  # r22: method 14 (LZMA) is supported
+    assert st["b"]["status"] == "fetched"

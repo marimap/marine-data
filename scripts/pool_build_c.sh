@@ -86,9 +86,13 @@ launch() { # host log cmd...
 # per-source wire caps (decimal GB). Projected wire (r15 table): sweet 122 + ncrmp 33.5 + pangaea
 # 953063 ~20 (27 zips ~220, only this one is left) + belize 26.3 + seatizen 15,000 x 3.95 MB = 59
 # -> ~261 GB; caps below add up to 321 GB, under the 420 GB approval.
+# r22: ncrmp cap 35 -> 38 GB: its 32 tar shards are 31.37 GB on the Hub (tree API, 2026-11-14);
+# the extra 6.6 GB covers a shard re-read after an outage. The hf process exits with the WORST
+# of its two sources (a `a; b` list would report only b's code).
 launch huggingface.co "$LOGS/fetch-hf.log" \
-  "$FETCH --source sweet-corals-pool --max-bytes 130GB; \
-$FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
+  "$FETCH --source sweet-corals-pool --max-bytes 130GB; r1=\$?; \
+$FETCH --source ncrmp-pacific-pool --max-bytes 38GB; r2=\$?; \
+[ \$r1 -gt \$r2 ] && exit \$r1; exit \$r2"
 # r17: the 26 child datasets have no allfiles.zip, so PANGAEA runs per image (paced, one at a
 # time) AFTER the zip-route process for 953063 (if one is still alive) has exited. The deadline
 # is "every other fetch exited + 6 h"; rows left are excluded `pangaea_deadline` (resumable).
@@ -97,13 +101,27 @@ $FETCH --source ncrmp-pacific-pool --max-bytes 35GB"
 # r18: 953063 (zip route) is retried first for its 528 timed-out rows (cap 63 GB counts the 17.2 GB
 # already spent; written members are skipped), then per image. Caps (decimal GB): hf 130 + 35,
 # dataverse 28, zenodo 68, pangaea zip 63, pangaea per-image 96 = 420 <= 420.
-ZIPPID=$(adopt download.pangaea.de "pool fetch --selection")  # an old zip-route process
-launch download.pangaea.de "$LOGS/fetch-pangaea-perimage.log" \
-  "while [ -n '$ZIPPID' ] && kill -0 '$ZIPPID' 2>/dev/null; do sleep 30; done; \
-exec $MD pool fetch-perimage --selection $OUT/selection/fetch-rows.parquet --out $OUT \
---source pangaea-roelfsema-pool --max-bytes 96GB --max-side 1024 --jpeg-quality 90 \
---min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6 \
---recall-window ${RECALL_WINDOW:-0} --revisit-after ${REVISIT_AFTER:-600}"
+# r22: never launch a PANGAEA fetch while the trickle (T) is alive: D11 allows ONE PANGAEA process.
+# The rows the build did not fetch are then excluded below as `pangaea_trickle` (counted).
+T=${TRICKLE_DIR:-$HOME/.cache/marinedata/pangaea-trickle}
+trickle_live() {
+  tp=$(cat "$T/PID" 2> /dev/null) || return 1
+  [ -n "$tp" ] && kill -0 "$tp" 2> /dev/null \
+    && ps -o command= -p "$tp" 2> /dev/null | grep -q pangaea_trickle
+}
+TRICKLE_LIVE=0
+if trickle_live; then
+  TRICKLE_LIVE=1
+  log "PANGAEA trickle is alive (pid $(cat "$T/PID")): the build starts no PANGAEA fetch"
+else
+  ZIPPID=$(adopt download.pangaea.de "pool fetch --selection")  # an old zip-route process
+  launch download.pangaea.de "$LOGS/fetch-pangaea-perimage.log" \
+    "while [ -n '$ZIPPID' ] && kill -0 '$ZIPPID' 2>/dev/null; do sleep 30; done; \
+  exec $MD pool fetch-perimage --selection $OUT/selection/fetch-rows.parquet --out $OUT \
+  --source pangaea-roelfsema-pool --max-bytes 96GB --max-side 1024 --jpeg-quality 90 \
+  --min-free-gb 30 --pids-file $OUT/PIDS --deadline-grace-hours 6 \
+  --recall-window ${RECALL_WINDOW:-0} --revisit-after ${REVISIT_AFTER:-600}"
+fi
 launch dataverse.harvard.edu "$LOGS/fetch-dataverse.log" \
   "exec $FETCH --source belize-deac-pool --max-bytes 28GB"
 launch zenodo.org "$LOGS/fetch-zenodo.log" \
@@ -135,6 +153,11 @@ while read -r pid host _; do
   [ "$rc" -le 1 ] || bad=1   # 1 = some rows failed (recorded per row); >= 2 = the process broke
 done < "$OUT/PIDS"
 log "fetch exited:$codes"
+if [ "$TRICKLE_LIVE" = 1 ]; then
+  "$PY" -I -m marinedata.pool_trickle_exclude "$OUT" >> "$LOGS/trickle-exclude.log" 2>&1 \
+    || { echo "pangaea_trickle exclusion" > "$OUT/FAILED"; exit 9; }
+  log "pangaea_trickle: $(tail -1 "$LOGS/trickle-exclude.log")"
+fi
 echo "$codes" > "$OUT/fetch-exit-codes.txt"
 if [ "$bad" -ne 0 ]; then
   log "a fetch process broke (exit >= 2); not assembling. Re-run to resume."

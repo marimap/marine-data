@@ -9,7 +9,8 @@
 #      MIN_HEADROOM_BYTES (10e9), WAIT_POLL_S (300), PROGRESS_EVERY_S (3600), PASS_PAUSE_S (600).
 # Never writes into $POOL_OUT. D11: <= 1 req/s across *.pangaea.de, ONE PANGAEA process at a time
 # (this script starts none until the build's has exited and no other PANGAEA fetch is alive).
-# Stop: touch $T/STOP. Done: $T/DONE. Wire cap: TOTAL_CAP - sum of the build's ledgers (at start).
+# Stop: touch $T/STOP. Done: $T/DONE. Wire cap: TOTAL_CAP - sum of the build's ledgers; r22: the
+# fetch re-reads it hourly (--total-cap-bytes), because the build keeps spending while this runs.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${POOL_OUT:-$HOME/.cache/marinedata/pool-c}
@@ -74,7 +75,7 @@ rm -f "$T/REFUSED"
 [ -f "$T/harvest-policy.json" ] || cp "$OUT/harvest-policy.json" "$T/harvest-policy.json" || exit 2
 
 ARGS=(--selection "$OUT/selection/fetch-rows.parquet" --out "$T" --build-dir "$OUT" --source "$SRC"
-  --max-bytes "$CAP" --max-side 1024 --jpeg-quality 90 --min-free-gb 30 --no-pid-deadline
+  --max-bytes "$CAP" --total-cap-bytes "$TOTAL_CAP" --max-side 1024 --jpeg-quality 90 --min-free-gb 30 --no-pid-deadline
   --stop-file "$T/STOP" --recall-window 0 --revisit-after 600 --specs registry/ingest-specs)
 
 status() { "$MD" pool fetch-perimage "${ARGS[@]}" --status-only 2> /dev/null; }

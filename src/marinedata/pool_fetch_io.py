@@ -11,6 +11,8 @@ budget is refused before it is sent, and a streamed body is cut at the budget.
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
@@ -24,12 +26,31 @@ class CapReached(RuntimeError):
 
 
 class WireCounter:
-    def __init__(self, cap: int, used: int = 0) -> None:
+    """Bytes received against a cap. ``cap_fn`` (r22): the cap is re-read at most every
+    ``refresh_s`` (the trickle's cap is 420 GB minus what the build has spent since)."""
+
+    def __init__(
+        self,
+        cap: int,
+        used: int = 0,
+        *,
+        cap_fn: Callable[[], int] | None = None,
+        refresh_s: float = 3600.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.cap = int(cap)
         self.used = int(used)
+        self._cap_fn, self._refresh_s, self._clock = cap_fn, refresh_s, clock
+        self._read_at = clock()
+
+    def _refresh(self) -> None:
+        if self._cap_fn is not None and self._clock() - self._read_at >= self._refresh_s:
+            self._read_at = self._clock()
+            self.cap = int(self._cap_fn())
 
     @property
     def remaining(self) -> int:
+        self._refresh()
         return max(0, self.cap - self.used)
 
 

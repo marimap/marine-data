@@ -10,7 +10,7 @@ header observer, rate limiter and generic User-Agent apply. Gates RAISE:
   never a silent full download;
 * a redirect to a host the policy guard refuses (Zenodo / HF 302 to object storage) -> the
   guard's own exception, raised before any body byte is read;
-* encrypted members, or a method other than stored/deflate -> :class:`UnsupportedMember`;
+* encrypted members, or a method other than stored/deflate/LZMA -> :class:`UnsupportedMember`;
 * a CRC32 or size mismatch -> :class:`CrcMismatch`.
 
 Tar archives have no central directory: :func:`open_remote_archive` raises
@@ -20,6 +20,7 @@ Tar archives have no central directory: :func:`open_remote_archive` raises
 from __future__ import annotations
 
 import bisect
+import lzma
 import os
 import re
 import struct
@@ -151,6 +152,36 @@ def parse_central_directory(buf: bytes) -> tuple[list[ZipMember], int]:
         out.append(ZipMember(name, csize, usize, method, off, crc, flags))
         pos = end
     return out, pos
+
+
+LZMA_METHOD = 14
+
+
+def _lzma_inflate(m: ZipMember, data: bytes) -> bytes:
+    """Zip method 14: ``version(2) props_size(2) props(5) raw LZMA1``. Flag bit 1 only says the
+    stream ends with an end marker; the raw decoder handles both forms, the size is checked."""
+    if len(data) < 9:
+        raise ZipFormatError(f"{m.name}: short LZMA header")
+    psize = int.from_bytes(data[2:4], "little")
+    props = data[4 : 4 + psize]
+    if psize != 5 or len(props) != 5 or props[0] >= 9 * 5 * 5:
+        raise ZipFormatError(f"{m.name}: bad LZMA properties")
+    lc_lp_pb = props[0]
+    flt = {
+        "id": lzma.FILTER_LZMA1,
+        "lc": lc_lp_pb % 9,
+        "lp": (lc_lp_pb // 9) % 5,
+        "pb": lc_lp_pb // 45,
+        "dict_size": max(int.from_bytes(props[1:5], "little"), 4096),
+    }
+    d = lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=[flt])
+    try:
+        out = d.decompress(data[4 + psize :], m.size + 1)
+    except lzma.LZMAError as exc:
+        raise ZipFormatError(f"{m.name}: LZMA stream error: {exc}") from exc
+    if len(out) > m.size:
+        raise CrcMismatch(f"{m.name}: inflated data longer than declared size {m.size}")
+    return out
 
 
 class RemoteZip:
@@ -326,9 +357,9 @@ class RemoteZip:
     def _guard_member(self, m: ZipMember) -> None:
         if m.flags & 0x1 or m.flags & 0x40:
             raise UnsupportedMember(f"{m.name}: encrypted member")
-        if m.method not in (0, 8):
+        if m.method not in (0, 8, LZMA_METHOD):
             raise UnsupportedMember(
-                f"{m.name}: compression method {m.method} (only stored/deflate)"
+                f"{m.name}: compression method {m.method} (only stored/deflate/LZMA)"
             )
         if m.size > self.max_member_bytes or m.compressed_size > self.max_member_bytes:
             raise UnsupportedMember(f"{m.name}: {m.size} bytes exceeds max_member_bytes")
@@ -357,6 +388,8 @@ class RemoteZip:
             raise ZipFormatError(f"{m.name}: data shorter than the central directory says")
         if m.method == 0:
             out = data
+        elif m.method == LZMA_METHOD:
+            out = _lzma_inflate(m, data)
         else:
             d = zlib.decompressobj(-15)
             out = d.decompress(data, m.size + 1)

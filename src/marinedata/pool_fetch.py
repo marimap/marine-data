@@ -48,6 +48,7 @@ from .harvest.policy import HarvestRefused, PolicyMissing
 from .pool_fetch_guard import MAX_ROW_RETRIES, HostLocks, backoff_delay, host_of, is_throttle
 from .pool_fetch_io import CapReached, CountingHttp, WireCounter
 from .pool_fetch_ledger import ledger_flush
+from .pool_fetch_net import NetworkDownTimeout, is_network_down, tcp_probe, wait_for_connectivity
 from .pool_fetch_resize import (
     DECODE_FAILED,
     DISK_LOW,
@@ -57,6 +58,7 @@ from .pool_fetch_resize import (
     check_free,
     resize_image,
 )
+from .pool_fetch_retry import MAX_RESUME_RETRIES, exhausted, next_retries
 from .pool_fetch_shards import HF_HOST, ShardResolver, ShardState
 from .pool_fetch_zipstream import StreamedMember, ZipStreamError, stream_members
 
@@ -120,8 +122,8 @@ class StatusLog:
 
     def done(self, row: FetchRow, out: Path) -> bool:
         rec = self.rows.get(row.key)
-        if timeout_failures(rec) >= MAX_TIMEOUT_FAILURES:
-            return True  # timed out twice: not retried again
+        if exhausted(rec):
+            return True  # a transient failure that used its 2 resume retries (r22): stays failed
         return bool(
             rec
             and rec["excluded_reason"] not in RESUMABLE_REASONS
@@ -142,6 +144,8 @@ class StatusLog:
         )
 
     def add(self, row: FetchRow, status: str, **extra: Any) -> dict[str, Any]:
+        prev = self.rows.get(row.key)
+        reason = extra.get("reason", status)
         rec = {
             "source_id": row.source_id,
             "item_id": row.item_id,
@@ -156,6 +160,8 @@ class StatusLog:
         rec.update(
             extra
         )  # resize metadata: orig_sha256, orig_bytes, orig_width, ..., width, height
+        if status == FAILED:
+            rec["retries"] = next_retries(prev, str(reason))
         self.rows[row.key] = rec
         self.session.add(row.key)
         with self.path.open("a") as fh:
@@ -242,6 +248,12 @@ class _Run:
         self.failures = 0
         self.aborted: str | None = None
         self.shards: list[str] = []  # tar_stream: resolved once, after the harvest installer
+        self.probe: Callable[[], bool] | None = None  # connectivity probe (tests inject one)
+
+    def wait_online(self, sleep: Callable[[float], None], url: str | None = None) -> None:
+        """Block until the network answers (60 s probes, <= 6 h): an outage is not a failed unit."""
+        probe = self.probe or (lambda: tcp_probe(host_of(url) if url else HF_HOST))
+        wait_for_connectivity(probe, sleep)
 
     def ok(self, row: FetchRow, data: bytes) -> None:
         check_free(self.out, self.min_free_bytes)  # raises DiskLow before anything is written
@@ -291,7 +303,7 @@ class _Run:
                 self.fail(r, f"ambiguous_member_in_zip: {len(hits)} entries named {want}")
             elif hits[0] in names:
                 self.fail(r, f"duplicate_member_in_zip: {hits[0]}")
-            elif (m := present[hits[0]]).flags & 0x1 or m.method not in (0, 8):
+            elif (m := present[hits[0]]).flags & 0x1 or m.method not in (0, 8, 14):
                 self.fail(r, f"unsupported_zip_member: method {m.method}, flags {m.flags:#x}")
             else:
                 names[hits[0]] = r
@@ -416,8 +428,8 @@ class _Run:
                 self._stream_shard(shard, wanted, seen)
                 state.mark(shard)
             except (urllib.error.URLError, tarfile.TarError, OSError) as exc:
-                if is_throttle(exc):
-                    raise
+                if is_throttle(exc) or is_network_down(exc):
+                    raise  # throttle: backoff; network down: wait for it, the shard is re-read
                 errors.append(f"{shard.rsplit('/', 1)[-1]}: {_reason(exc)}")
         for name, row in wanted.items():
             if name in seen:
@@ -448,8 +460,11 @@ class _Run:
 def _with_backoff(
     run: _Run, kind: str, url: str | None, pending: list[FetchRow], sleep: Callable[[float], None]
 ) -> None:
-    """Run one unit; a 503/429 is retried (Retry-After / exponential, 5 min cap), 3 times max."""
-    for attempt in range(MAX_ROW_RETRIES + 1):
+    """Run one unit. A 503/429 is retried (Retry-After / exponential, 5 min cap), 3 times max; a
+    network outage waits for connectivity and retries (not a failure); a refused presigned url is
+    re-resolved (the unit re-opens the archive) at most twice."""
+    attempt = refused = 0
+    while True:
         todo = [r for r in pending if r.key not in run.log.session]
         if not todo:
             return
@@ -466,9 +481,16 @@ def _with_backoff(
                 run.fetch_tar(str(url), todo)
             return
         except Exception as exc:
+            if is_network_down(exc):
+                run.wait_online(sleep, url)
+                continue
+            if isinstance(exc, _http.AccessRefused) and refused < MAX_RESUME_RETRIES:
+                refused += 1
+                continue
             if attempt >= MAX_ROW_RETRIES or not is_throttle(exc):
                 raise
             sleep(backoff_delay(attempt, exc))
+            attempt += 1
 
 
 def _groups(rows: Sequence[FetchRow]) -> list[tuple[str, str | None, list[FetchRow]]]:
@@ -507,6 +529,7 @@ def fetch_source(
     stream_max_missing: float | None = None,
     http_module: Any = _http,
     sleep: Callable[[float], None] = time.sleep,
+    probe: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Fetch ``rows`` of one source under a byte cap that counts across re-runs of ``out``.
 
@@ -540,6 +563,7 @@ def fetch_source(
             min_free_bytes,
             shard_resolver,
             stream_max_missing,
+            probe,
         )
 
 
@@ -556,6 +580,7 @@ def _fetch_locked(
     min_free_bytes: int = 0,
     shard_resolver: ShardResolver | None = None,
     stream_max_missing: float | None = None,
+    probe: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     counter = WireCounter(max_bytes, StatusLog(out, source).wire_bytes())
@@ -568,6 +593,7 @@ def _fetch_locked(
         resize,
         min_free_bytes,
     )
+    run.probe = probe
     todo = [r for r in rows if not run.log.done(r, out)]
     start_used = counter.used
     stop: tuple[str, str] | None = None  # (status, reason) applied to every row left over
@@ -579,7 +605,14 @@ def _fetch_locked(
         if installer is not None:
             installer(source)
         if shard_resolver is not None and any(r.kind == "tar_stream" for r in todo):
-            run.shards = shard_resolver(source, run.http)
+            while True:
+                try:
+                    run.shards = shard_resolver(source, run.http)
+                    break
+                except Exception as exc:
+                    if not is_network_down(exc):
+                        raise
+                    run.wait_online(sleep)
         for kind, url, group in _groups(todo):
             if stop or run.aborted:
                 break
@@ -610,6 +643,8 @@ def _fetch_locked(
                 stop = (CAP, str(exc))
             except HarvestRefused as exc:
                 stop = (FAILED, f"harvest_refused: {_reason(exc)}")
+            except NetworkDownTimeout as exc:
+                stop = (FAILED, f"network_down: {exc}")  # resumable: retried by the next run
             except (
                 PolicyMissing,
                 RemoteZipError,
@@ -625,6 +660,8 @@ def _fetch_locked(
                 run.unit_failed()
     except (HarvestRefused, PolicyMissing) as exc:  # installer: nothing may be requested
         stop = (FAILED, f"harvest_blocked: {_reason(exc)}")
+    except NetworkDownTimeout as exc:
+        stop = (FAILED, f"network_down: {exc}")
     finally:
         flush.__exit__(None, None, None)
     for r in [r for r in todo if r.key not in run.log.session]:

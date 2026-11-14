@@ -12,6 +12,20 @@ from .pool_fetch import FETCHED, FetchRow, StatusLog
 from .pool_fetch_perimage import perimage_name
 
 
+def build_wire_bytes(build_out: Path) -> int:
+    """Sum of ``wire_bytes`` over every ``fetch-ledger-*.json`` of the build (read-only)."""
+    return sum(
+        int(json.loads(p.read_text()).get("wire_bytes", 0))
+        for p in sorted(build_out.glob("fetch-ledger-*.json"))
+    )
+
+
+def build_remaining_cap(build_out: Path, total_cap: int) -> int:
+    """Wire cap of the trickle's OWN ledger: the total minus all build ledgers (r22: re-read
+    hourly, because the build keeps spending while the trickle runs)."""
+    return max(0, int(total_cap) - build_wire_bytes(build_out))
+
+
 class StopFile:
     """Deadline callable: true once ``path`` exists (``touch STOP`` stops the run cleanly)."""
 

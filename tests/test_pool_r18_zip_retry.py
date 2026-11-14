@@ -9,7 +9,6 @@ import zipfile
 from email.message import Message
 
 from marinedata.pool_fetch import (
-    MAX_TIMEOUT_FAILURES,
     ZIP_READ_TIMEOUT_S,
     FetchRow,
     StatusLog,
@@ -84,16 +83,16 @@ def test_timed_out_rows_are_retried_once_and_written_members_are_skipped(tmp_pat
     assert len(http.kws) == 2
 
 
-def test_second_timeout_leaves_the_row_failed_and_it_is_not_tried_a_third_time(tmp_path):
+def test_a_timed_out_row_gets_two_resume_retries_then_stays_failed(tmp_path):
     z = zip_bytes()
     cut = z.index(b"m3.bin" * 10) + 5
-    http = Http([Body(z, fail_after=cut), Body(z, fail_after=cut)])
-    for _ in range(2):
+    http = Http([Body(z, fail_after=cut) for _ in range(3)])
+    for _ in range(3):  # the attempt + 2 retries (r22)
         fetch_source(SRC, rows(), tmp_path, 10**9, http_module=http, sleep=lambda s: None)
     st = status(tmp_path)
-    assert st["953063/m3.bin\tm3.bin"]["timeout_failures"] == MAX_TIMEOUT_FAILURES
-    s3 = fetch_source(SRC, rows(), tmp_path, 10**9, http_module=http, sleep=lambda s: None)
-    assert len(http.kws) == 2 and s3["failed"] == 3  # no third request
+    assert st["953063/m3.bin\tm3.bin"]["retries"] == 2
+    s4 = fetch_source(SRC, rows(), tmp_path, 10**9, http_module=http, sleep=lambda s: None)
+    assert len(http.kws) == 3 and s4["failed"] == 3  # no fourth request
 
 
 def test_pre_r18_timeout_record_counts_as_one_failure(tmp_path):

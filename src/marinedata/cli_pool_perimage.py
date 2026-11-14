@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import traceback
 from pathlib import Path
 
 
@@ -18,7 +19,14 @@ def run_perimage(args: argparse.Namespace) -> int:
     from .pool_fetch_guard import HostLocked
     from .pool_fetch_perimage import PidDeadline, fetch_perimage, perimage_rows
     from .pool_fetch_resize import ResizeSpec
-    from .pool_perimage_trickle import StopFile, any_of, dumps, progress, rows_not_done_by_build
+    from .pool_perimage_trickle import (
+        StopFile,
+        any_of,
+        build_remaining_cap,
+        dumps,
+        progress,
+        rows_not_done_by_build,
+    )
 
     out = Path(args.out)
     build = Path(args.build_dir) if args.build_dir else out
@@ -38,8 +46,12 @@ def run_perimage(args: argparse.Namespace) -> int:
     rows = perimage_rows(sel, urls, datasets, args.seed)
     if args.build_dir:  # trickle: only what the build did not fetch
         rows = rows_not_done_by_build(rows, build, args.source)
+    cap_fn = None
+    if args.total_cap_bytes and args.build_dir:  # r22: cap = total - the build's ledgers
+        cap_fn = lambda: build_remaining_cap(build, args.total_cap_bytes)  # noqa: E731
     if args.status_only:
-        print(dumps(progress(rows, out, args.source, args.max_bytes)))
+        cap = cap_fn() if cap_fn else args.max_bytes
+        print(dumps(progress(rows, out, args.source, cap)))
         return 0
     if not rows:
         print("no per-image rows (no dataset is recorded as lacking an allfiles.zip)")
@@ -69,10 +81,14 @@ def run_perimage(args: argparse.Namespace) -> int:
             deadline=deadline,
             recall_window=args.recall_window,
             revisit_after=args.revisit_after,
+            cap_fn=cap_fn,
         )
     except HostLocked as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 3
+    except Exception:  # r22: a crash exits >= 2, never 0/1 ("some rows failed")
+        print(f"error: fetch-perimage raised:\n{traceback.format_exc()}", file=sys.stderr)
+        return 4
     merge_status(out)
     print(json.dumps({**s, "datasets": len(datasets)}, sort_keys=True))
     return (
@@ -118,6 +134,13 @@ def add_perimage_subparser(psub: argparse._SubParsersAction, parse_bytes) -> Non
         default=None,
         help="trickle: the build's OUT (read-only: zip log, metadata, per-image log); rows it "
         "did not fetch are taken, status and images go to --out",
+    )
+    q.add_argument(
+        "--total-cap-bytes",
+        type=parse_bytes,
+        default=None,
+        help="trickle: wire cap = this total minus every ledger in --build-dir, re-read hourly "
+        "(--max-bytes is the value at start)",
     )
     q.add_argument("--stop-file", default=None, help="stop cleanly once this file exists")
     q.add_argument(
