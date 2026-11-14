@@ -21,8 +21,10 @@ from typing import IO
 MAX_ROW_RETRIES = 3
 BACKOFF_BASE_S = 10.0
 BACKOFF_CAP_S = 300.0
-_THROTTLE_CODES = (429, 503)
-_CODE_IN_TEXT = re.compile(r"HTTP Error (429|503)\b")
+# 502/504: PANGAEA's overloaded front end answers Bad Gateway/Gateway Timeout (r21: 25 straight
+# 502s aborted the per-image run as "failed units"); treated like a 503: back off, retry later.
+_THROTTLE_CODES = (429, 502, 503, 504)
+_CODE_IN_TEXT = re.compile(r"HTTP Error (429|502|503|504)\b")
 
 
 class HostLocked(RuntimeError):

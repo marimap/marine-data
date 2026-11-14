@@ -83,3 +83,18 @@ def test_cli_flags_exist():
         ]
     )
     assert (a.build_dir, a.stop_file, a.no_pid_deadline, a.status_only) == ("b", "STOP", True, True)
+
+
+def test_502_and_504_are_throttles_not_failed_units(tmp_path):
+    import urllib.error
+
+    from marinedata.pool_fetch_guard import is_throttle
+
+    for code in (429, 502, 503, 504):
+        assert is_throttle(urllib.error.HTTPError("u", code, "x", None, None))
+        assert is_throttle(RuntimeError(f"failed after 1 attempts: HTTP Error {code}: x"))
+    assert not is_throttle(urllib.error.HTTPError("u", 404, "x", None, None))
+    rows = _rows()
+    plan = {rows[0].url: [502, 502]}
+    s, http, _ = run(rows[:1], tmp_path, plan)
+    assert s["fetched"] == 1 and len(http.calls) == 3
