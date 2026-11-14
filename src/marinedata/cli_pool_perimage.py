@@ -18,10 +18,12 @@ def run_perimage(args: argparse.Namespace) -> int:
     from .pool_fetch_guard import HostLocked
     from .pool_fetch_perimage import PidDeadline, fetch_perimage, perimage_rows
     from .pool_fetch_resize import ResizeSpec
+    from .pool_perimage_trickle import StopFile, any_of, dumps, progress, rows_not_done_by_build
 
     out = Path(args.out)
+    build = Path(args.build_dir) if args.build_dir else out
     sel = rows_from_table(Path(args.selection), [args.source])
-    zip_log = StatusLog(out, args.source)
+    zip_log = StatusLog(build, args.source)
     datasets = sorted(
         {
             r.item_id.split("/", 1)[0]
@@ -29,19 +31,31 @@ def run_perimage(args: argparse.Namespace) -> int:
             if r.kind == "zip_stream" and zip_log.known_missing_zip(r.url)
         }
     )
-    meta = Path(args.metadata or out / "metadata-r3" / f"metadata-{args.source}.parquet")
+    meta = Path(args.metadata or build / "metadata-r3" / f"metadata-{args.source}.parquet")
     urls = {
         str(r["id"]): str(r["url"]) for r in pq.read_table(meta, columns=["id", "url"]).to_pylist()
     }
     rows = perimage_rows(sel, urls, datasets, args.seed)
+    if args.build_dir:  # trickle: only what the build did not fetch
+        rows = rows_not_done_by_build(rows, build, args.source)
+    if args.status_only:
+        print(dumps(progress(rows, out, args.source, args.max_bytes)))
+        return 0
     if not rows:
         print("no per-image rows (no dataset is recorded as lacking an allfiles.zip)")
         return 2
-    deadline = PidDeadline(
-        Path(args.pids_file or out / "PIDS"),
-        out / "pangaea-perimage-deadline.json",
-        args.deadline_grace_hours * 3600,
-    )
+    checks = []
+    if not args.no_pid_deadline:
+        checks.append(
+            PidDeadline(
+                Path(args.pids_file or out / "PIDS"),
+                out / "pangaea-perimage-deadline.json",
+                args.deadline_grace_hours * 3600,
+            )
+        )
+    if args.stop_file:
+        checks.append(StopFile(Path(args.stop_file)))
+    deadline = any_of(*checks)
     resize = ResizeSpec(args.max_side, args.jpeg_quality) if args.max_side else None
     try:
         s = fetch_perimage(
@@ -98,6 +112,19 @@ def add_perimage_subparser(psub: argparse._SubParsersAction, parse_bytes) -> Non
         type=float,
         default=600.0,
         help="seconds before a 503'd row is asked for again (at least its Retry-After)",
+    )
+    q.add_argument(
+        "--build-dir",
+        default=None,
+        help="trickle: the build's OUT (read-only: zip log, metadata, per-image log); rows it "
+        "did not fetch are taken, status and images go to --out",
+    )
+    q.add_argument("--stop-file", default=None, help="stop cleanly once this file exists")
+    q.add_argument(
+        "--no-pid-deadline", action="store_true", help="no 'others exited + grace' deadline"
+    )
+    q.add_argument(
+        "--status-only", action="store_true", help="print totals/remaining as JSON; no fetch"
     )
     q.add_argument("--specs", default="registry/ingest-specs")
     q.set_defaults(func=run_perimage)
