@@ -105,8 +105,9 @@ def test_blind_export_without_sealed_columns_ingests_same_verdicts(tmp_path):
         w.writerows(csv.DictReader(fh, delimiter="\t"))
     _, a = ingest([full], pool, CFG, SEED)
     _, b = ingest([blind], pool, CFG, SEED)
-    assert {k: v for k, v in a.items() if k != "ingested_at"} == {
-        k: v for k, v in b.items() if k != "ingested_at"
+    skip = {"ingested_at", "original_sheet_sha256"}
+    assert {k: v for k, v in a.items() if k not in skip} == {
+        k: v for k, v in b.items() if k not in skip
     }
 
 
@@ -122,7 +123,7 @@ def test_ingest_pass_then_p5_pass_only_with_audit(tmp_path):
     pool = _pool(tmp_path)
     src, res = ingest([_fill(tmp_path, pool, tmp_path / "s.tsv")], pool, CFG, SEED)
     assert res["verdict"] == "PASS" and res["precision"] == 1.0 and res["dropped_reef"] == 0.0
-    assert res["reviewer"] == "T" and len(res["sheet_sha256"]) == 64
+    assert res["reviewer"] == "maintainer" and len(res["sheet_sha256"]) == 64
     ctx = json.loads((pool / "pool-context.json").read_text())
     assert ctx["audits"][src]["sheet_sha256"] == res["sheet_sha256"]
     rows = read_rows(pool)
@@ -310,3 +311,12 @@ def test_p5_gate_lists_per_source_entry_with_mode():
     assert entry["dropped_reef_mode"] == "informational" and entry["dropped_reef"] == 1.0
     assert entry["verdict"] == "PASS"
     assert not any(line.startswith("P5") for line in res.failures)
+
+
+def test_ingest_records_maintainer_not_the_reviewer_name(tmp_path):
+    pool = _pool(tmp_path)
+    full = _fill(tmp_path, pool, tmp_path / "full.tsv")
+    source, res = ingest([full], pool, CFG, SEED)
+    assert res["reviewer"] == "maintainer" and len(res["original_sheet_sha256"]) == 1
+    stored = (pool / "audits" / f"{source}.tsv").read_text()
+    assert "\tT\t" not in stored and "\tmaintainer\t" in stored

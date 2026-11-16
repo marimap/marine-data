@@ -21,6 +21,7 @@ from .audit_pool import (
     load_pool_sample,
 )
 
+REVIEWER_RECORDED = "maintainer"  # audit records never hold a personal name or e-mail
 DROPPED_REEF_GATING = "gating"
 DROPPED_REEF_INFORMATIONAL = "informational"
 DROPPED_REEF_MODES = (DROPPED_REEF_GATING, DROPPED_REEF_INFORMATIONAL)
@@ -161,6 +162,7 @@ def ingest(
 ) -> tuple[str, dict[str, Any]]:
     """Validate, score, store the canonical sheet and update ``pool-context.json``."""
     rows = read_sheets(tsvs)
+    original_sha = [sha256_file(Path(t)) for t in tsvs]
     sources = sorted({r["source_id"] for r in rows})
     if len(sources) != 1:
         raise AuditSheetError(f"a sheet must cover exactly one source, got {sources}")
@@ -170,7 +172,12 @@ def ingest(
     groups = {s["item_id"]: s["group"] for s in sample}
     by_id = {r["item_id"]: r for r in rows}
     canonical = [
-        {**by_id[s["item_id"]], "group": s["group"], "excluded_reason": s["excluded_reason"]}
+        {
+            **by_id[s["item_id"]],
+            "group": s["group"],
+            "excluded_reason": s["excluded_reason"],
+            "reviewer": REVIEWER_RECORDED,
+        }
         for s in sample
     ]
     dest = sheet_path(pool_dir, source)
@@ -187,7 +194,8 @@ def ingest(
             {s["item_id"]: s["excluded_reason"] for s in sample},
             dropped_reef_mode,
         ),
-        "reviewer": "; ".join(sorted({r["reviewer"] for r in rows})),
+        "reviewer": REVIEWER_RECORDED,
+        "original_sheet_sha256": original_sha,
         "sheet_sha256": sha256_file(dest),
         "ingested_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

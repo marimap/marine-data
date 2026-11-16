@@ -76,7 +76,7 @@ def main(pool: Path, source: str, seed: int) -> int:
         "n_kept_decided": decided,
         "precision": precision,
         "reason": "; ".join(reasons),
-        "reviewer": "yohan",
+        "reviewer": "maintainer",
         "sheet_sha256": sha256_file(dest),
         "unsure": unsure,
         "verdict": "FAIL" if reasons else "PASS",

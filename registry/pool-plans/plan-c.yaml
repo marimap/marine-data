@@ -25,7 +25,8 @@ low_visibility_rules:
     laplacian_var: 38.87535163613001
     rms_contrast: 0.02197887723322585
 # Cascade off (r25): the blurry / near_empty cascade is not applied to these sources. Evidence is
-# the P5 sheet audit of 2026-11-16 (Yohan's marks, cascade drops in the audited sample):
+# the P5 sheet audit of 2026-11-16 (maintainer's marks, cascade drops in the audited sample; these are the original sheet
+# sha256s, before the reviewer field was normalised to `maintainer`):
 # ncrmp-pacific-pool sheet sha256 15dfd80ff8bf235c539313d450b0fc063699382cfffe7ef41782a0782fe222d9:
 #   11/11 decided cascade drops are reef; pangaea-roelfsema-pool sheet sha256
 #   db7522abc4cd6ddcb2a42e0d799a5dba020706909e73d36bdedb2fda6f2f6589: 2/2 reef.

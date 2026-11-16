@@ -193,6 +193,11 @@ log "assemble"
   --face-weights "$W/face_detection_yunet_2023mar.onnx" --person-weights "$W" \
   > "$OUT/assemble.json" 2> "$LOGS/assemble.err" || { echo assemble > "$OUT/FAILED"; exit 5; }
 
+# The card builder reads OUT/plan.yaml: keep it an exact copy of the registry plan.
+cp "$REPO/registry/pool-plans/plan-c.yaml" "$OUT/plan.yaml" || { echo plan > "$OUT/FAILED"; exit 6; }
+scripts/pool_check_plan_copy.sh "$OUT" "$REPO/registry/pool-plans/plan-c.yaml" \
+  || { echo plan-copy > "$OUT/FAILED"; exit 6; }
+
 log "release build"
 "$MD" release build --release pool-c --configs pretrain-pool --pool-dir "$OUT" \
   --out "$OUT/build" > "$LOGS/build.log" 2>&1 || { echo build > "$OUT/FAILED"; exit 6; }

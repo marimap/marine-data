@@ -39,7 +39,7 @@ def _write(path: Path, rows: list[dict]) -> None:
     with path.open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=SHEET_COLUMNS, delimiter="\t", lineterminator="\n")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows({**r, "reviewer": "maintainer"} for r in rows)
 
 
 def _refresh(sheet: list[dict], pool_rows: dict) -> list[dict]:
@@ -106,7 +106,7 @@ def _seatizen(pool, dest, full, sheet, pool_rows, cfg, rule, old, now, mode):  #
         **a,
         "n": len(kept),
         "n_kept_decided": a["kept_decided"],
-        "reviewer": old["reviewer"],
+        "reviewer": "maintainer",
         "sheet_sha256": sha256_file(dest),
         "full_sheet_sha256": sha256_file(full),
         "ingested_at": now,
@@ -149,7 +149,7 @@ def main(pool: Path) -> int:
             _write(dest, fresh)
             audits[source] = {
                 **res,
-                "reviewer": audits[source]["reviewer"],
+                "reviewer": "maintainer",
                 "sheet_sha256": sha256_file(dest),
                 "full_sheet_sha256": sha256_file(full),
                 "ingested_at": now,
