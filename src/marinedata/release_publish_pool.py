@@ -5,15 +5,17 @@ A pool adds ONE config to a live repo, so it never uses the full-release parts (
 Hub repo as it is now, and :func:`assert_additive` refuses it unless every operation is
 
 * an ``add`` under ``data/pretrain-pool/`` or ``provenance/pretrain-pool/``, or
-* the one ``modify`` of ``README.md`` (merged from the CURRENT Hub README, see
-  :mod:`marinedata.pool_card_merge`).
+* the ``modify`` of ``README.md`` (merged from the CURRENT Hub README, see
+  :mod:`marinedata.pool_card_merge`; the version and config-count statements are updated by
+  :mod:`marinedata.pool_card_fixup`), or
+* the ``modify`` of the root ``croissant.json`` (the pool record is merged into the CURRENT Hub
+  record, additions only, checked by :func:`marinedata.pool_card_fixup.croissant_is_additive`).
 
-A delete, a modify of any other file, or an add elsewhere stops the publish. The root
-``croissant.json`` is never replaced: the pool's own record is added as
-``provenance/pretrain-pool/croissant.json``. ``--go`` makes ONE commit pinned to the parent sha it
-read (a moved main fails the commit), then tags that commit. The gates are the same fail-closed
-set as for a full release (:func:`marinedata.gates.publish_verdict`: REQUIRED + FAIL_CLOSED + the
-file's own list)."""
+A delete, a modify of any other file, or an add elsewhere stops the publish. The pool's own record
+is also added as ``provenance/pretrain-pool/croissant.json``. ``--go`` makes ONE commit pinned
+to the parent sha it read (a moved main fails the commit), then tags that commit. The gates are
+the same fail-closed set as for a full release (:func:`marinedata.gates.publish_verdict`:
+REQUIRED + FAIL_CLOSED + the file's own list)."""
 
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ from pathlib import Path
 
 import yaml
 
+from .pool_card_fixup import croissant_is_additive, dump, merge_croissant, update_card_version
 from .pool_card_merge import CONFIG_ID, CardMergeError, merge_card, version_row
 from .pool_lock import pool_lock_problems
 from .release_lock import LOCK_FILE
@@ -35,6 +38,7 @@ from .release_provenance import _scrub
 DATA_PREFIX = f"data/{CONFIG_ID}/"
 PROVENANCE_PREFIX = f"provenance/{CONFIG_ID}/"
 README = "README.md"
+ROOT_CROISSANT = "croissant.json"
 PROVENANCE_FILES = (
     "GATES.json",
     LOCK_FILE,
@@ -69,14 +73,14 @@ def is_pool_release(release_dir: Path) -> bool:
 
 
 def assert_additive(ops: list[Op]) -> None:
-    """Raise unless every op is an add under the pool paths or the one README modify."""
+    """Raise unless every op is an add under the pool paths or a modify of README/root croissant."""
     bad = []
     for op in ops:
         if op.kind == "delete":
             bad.append(f"{op.path}: delete")
-        elif op.path == README:
+        elif op.path in (README, ROOT_CROISSANT):
             if op.kind != "modify":
-                bad.append(f"{op.path}: {op.kind} (the card is merged into the Hub one)")
+                bad.append(f"{op.path}: {op.kind} (merged into the Hub one)")
         elif op.kind != "add":
             bad.append(f"{op.path}: {op.kind} (an existing Hub file would change)")
         elif not op.path.startswith((DATA_PREFIX, PROVENANCE_PREFIX)):
@@ -92,7 +96,13 @@ def public_release(release: dict, lock: dict) -> dict:
     return _scrub(out)
 
 
-def plan_ops(folder: Path, release_dir: Path, hub_files: set[str], readme: str) -> list[Op]:
+def plan_ops(
+    folder: Path,
+    release_dir: Path,
+    hub_files: set[str],
+    readme: str,
+    croissant: str | None = None,
+) -> list[Op]:
     """Every operation of the publish, classified against the files the Hub has now."""
     release = json.loads((release_dir / "RELEASE.json").read_text())
     lock = yaml.safe_load((release_dir / LOCK_FILE).read_text())
@@ -108,6 +118,8 @@ def plan_ops(folder: Path, release_dir: Path, hub_files: set[str], readme: str) 
             raise PoolPublishRefused([f"{src} is missing: run the gates / croissant first"])
         files.append((f"{PROVENANCE_PREFIX}{name}", src, None))
     files.append((README, None, readme.encode()))
+    if croissant is not None:
+        files.append((ROOT_CROISSANT, None, croissant.encode()))
     ops = []
     for path, src, content in files:
         size = src.stat().st_size if src else len(content or b"")
@@ -133,13 +145,28 @@ def readme_diff(old: str, new: str) -> str:
 def merged_readme(hub_readme: str, folder: Path, release_dir: Path, tag: str) -> str:
     release = json.loads((release_dir / "RELEASE.json").read_text())
     rows = release["configs"][CONFIG_ID]["train"]
-    row = version_row(tag, datetime.now(UTC).date().isoformat(), rows, len(release["lock_sources"]))
+    date = datetime.now(UTC).date().isoformat()
+    row = version_row(tag, date, rows, len(release["lock_sources"]))
     try:
-        return merge_card(
+        merged = merge_card(
             hub_readme, (folder / README).read_text(), (folder / "CARD_SECTION.md").read_text(), row
         )
+        return update_card_version(merged, tag, date)
     except CardMergeError as exc:
         raise PoolPublishRefused([f"card merge: {exc}"]) from exc
+
+
+def merged_croissant(hub_croissant: str, folder: Path) -> str:
+    """The Hub root croissant.json with the pool record merged in; refuses a non-additive result."""
+    root = json.loads(hub_croissant)
+    try:
+        merged = merge_croissant(root, json.loads((folder / "croissant.json").read_text()))
+    except CardMergeError as exc:
+        raise PoolPublishRefused([f"croissant merge: {exc}"]) from exc
+    problems = croissant_is_additive(root, merged)
+    if problems:
+        raise PoolPublishRefused([f"croissant merge not additive: {p}" for p in problems])
+    return dump(merged)
 
 
 def lock_problems(release_dir: Path, folder: Path) -> list[str]:
@@ -197,7 +224,11 @@ def run(args) -> int:
             hf_hub_download(repo, README, repo_type="dataset", revision=parent)
         ).read_text()
         readme = merged_readme(hub_readme, folder, release_dir, tag)
-        ops = plan_ops(folder, release_dir, hub_files, readme)
+        hub_croissant = Path(
+            hf_hub_download(repo, ROOT_CROISSANT, repo_type="dataset", revision=parent)
+        ).read_text()
+        croissant = merged_croissant(hub_croissant, folder)
+        ops = plan_ops(folder, release_dir, hub_files, readme, croissant)
         assert_additive(ops)
         if tag in {r.name for r in api.list_repo_refs(repo, repo_type="dataset").tags}:
             raise PoolPublishRefused([f"tag {tag} already exists on {repo}"])
@@ -216,7 +247,7 @@ def run(args) -> int:
     print(f"  repo {repo}, parent {parent}, tag {tag}, gates {len(required)} required, all passed")
     print(
         f"  adds {len(adds)} ({sum(o.nbytes for o in adds):,} bytes), "
-        f"modifies {len(ops) - len(adds)} (README.md)"
+        f"modifies {len(ops) - len(adds)} (README.md, croissant.json)"
     )
     if not args.go:
         return 0

@@ -128,6 +128,7 @@ def test_additive_guard_accepts_pool_adds_and_the_readme_modify() -> None:
             _op("data/pretrain-pool/train-00000-of-00001.parquet", "add"),
             _op("provenance/pretrain-pool/GATES.json", "add"),
             _op("README.md", "modify"),
+            _op("croissant.json", "modify"),
         ]
     )
 
@@ -137,7 +138,8 @@ def test_additive_guard_accepts_pool_adds_and_the_readme_modify() -> None:
     [
         _op("data/images/train-00000.parquet", "delete"),
         _op("data/pretrain-pool/train-00000.parquet", "delete"),
-        _op("croissant.json", "modify"),
+        _op("croissant.json", "add"),
+        _op("croissant.json", "delete"),
         _op("provenance/GATES.json", "modify"),
         _op("data/pretrain-pool/train-00000.parquet", "modify"),
         _op("docs/new.md", "add"),
@@ -224,10 +226,12 @@ def test_plan_ops_classifies_against_the_hub_and_the_guard_passes(tmp_path) -> N
     kinds = {o.path: o.kind for o in ops}
     assert kinds["README.md"] == "modify"
     assert [k for p, k in kinds.items() if k == "modify"] == ["modify"]
-    assert (
-        "provenance/pretrain-pool/croissant.json" in kinds
-    )  # the root croissant.json is not touched
+    assert "provenance/pretrain-pool/croissant.json" in kinds
+    assert "croissant.json" not in kinds  # no root croissant given: it is not touched
     assert_additive(ops)
+    with_root = plan_ops(tmp_path, tmp_path, {"README.md", "croissant.json"}, "r", "{}")
+    assert {o.path: o.kind for o in with_root}["croissant.json"] == "modify"
+    assert_additive(with_root)
     assert "\tmodify\t" in render_tsv(ops)
     # a clash with an existing pool path is a modify, which the guard refuses
     clash = plan_ops(tmp_path, tmp_path, {f"data/pretrain-pool/{shards[0].name}"}, "r")
