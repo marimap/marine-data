@@ -95,6 +95,7 @@ def select_pool_tables(
     pool_cfg: PoolConfig | None = None,
     apply_cap: bool = True,
     source_max_rows: Mapping[str, int] | None = None,
+    excluded_sources: Mapping[str, str] | None = None,
 ) -> tuple[pa.Table, dict[str, Any]]:
     assert_unique_ids(table)
     n = table.num_rows
@@ -110,8 +111,11 @@ def select_pool_tables(
     reason: list[str | None] = [
         (str(r).strip() or None) if r else None for r in col["excluded_reason"]
     ]
+    barred = excluded_sources or {}
     for i in range(n):
-        if (
+        if reason[i] is None and col["source_id"][i] in barred:
+            reason[i] = barred[col["source_id"][i]]  # plan: whole source out of scope
+        elif (
             reason[i] is None
             and held
             and any(k in held for k in _group_keys(col["split_group"][i]))

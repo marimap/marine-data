@@ -58,7 +58,11 @@ def test_apply_caps_only_listed_sources_and_does_not_mutate():
 def test_load_plan_validates(tmp_path):
     p = tmp_path / "p.yaml"
     p.write_text("source_max_rows: {a: 3}\nname: x\n")
-    assert load_plan(p) == {"name": "x", "source_max_rows": {"a": 3}}
+    assert load_plan(p)["source_max_rows"] == {"a": 3}
+    assert load_plan(p)["excluded_sources"] == {} and load_plan(p)["low_visibility_rules"] == {}
+    p.write_text("low_visibility_rules: {a: {nope: 1}}\n")
+    with pytest.raises(ValueError):
+        load_plan(p)
     p.write_text("source_max_rows: {a: 0}\n")
     with pytest.raises(ValueError):
         load_plan(p)
@@ -70,6 +74,9 @@ def test_load_plan_validates(tmp_path):
 def test_shipped_plan_c():
     plan = load_plan(ROOT / "registry/pool-plans/plan-c.yaml")
     assert plan["source_max_rows"] == {"seatizen-sessions": 15000, "sweet-corals-pool": 40000}
+    rule = plan["low_visibility_rules"]["seatizen-sessions"]
+    assert set(rule) == {"laplacian_var", "rms_contrast"}
+    assert plan["excluded_sources"] == {"belize-deac-pool": "out_of_scope_open_water_camera"}
 
 
 def table(n_per_site: dict[str, int], source: str, region: str) -> pa.Table:

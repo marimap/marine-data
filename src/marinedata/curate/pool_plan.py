@@ -18,7 +18,8 @@ import yaml
 from .select import _hash64
 
 CAP_REASON = "plan_cap_source_rows"
-_KNOWN = {"name", "source_max_rows"}
+_KNOWN = {"name", "source_max_rows", "excluded_sources", "low_visibility_rules"}
+FEATURES = ("rms_contrast", "laplacian_var", "saturation_spread")  # scripts/pool_lowvis_features.py
 
 
 def load_plan(path: Path) -> dict[str, Any]:
@@ -34,7 +35,28 @@ def load_plan(path: Path) -> dict[str, Any]:
     for source, n in caps.items():
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             raise ValueError(f"{path}: source_max_rows[{source!r}] must be an integer >= 1")
-    return {"name": str(raw.get("name", Path(path).stem)), "source_max_rows": dict(caps)}
+    barred = raw.get("excluded_sources") or {}
+    if not isinstance(barred, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in barred.items()
+    ):
+        raise ValueError(f"{path}: excluded_sources must map source id -> excluded_reason")
+    rules = raw.get("low_visibility_rules") or {}
+    if not isinstance(rules, dict) or not all(
+        isinstance(r, dict)
+        and r
+        and set(r) <= set(FEATURES)
+        and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in r.values())
+        for r in rules.values()
+    ):
+        raise ValueError(
+            f"{path}: low_visibility_rules: source -> {{feature: minimum}} ({FEATURES})"
+        )
+    return {
+        "low_visibility_rules": {k: dict(v) for k, v in rules.items()},
+        "name": str(raw.get("name", Path(path).stem)),
+        "source_max_rows": dict(caps),
+        "excluded_sources": dict(barred),
+    }
 
 
 def spread_pick(ids: Sequence[str], groups: Sequence[str | None], cap: int, seed: int) -> list[int]:

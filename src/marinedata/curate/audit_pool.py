@@ -29,6 +29,12 @@ SHEET_COLUMNS = (
 SEALED_COLUMNS = ("group", "excluded_reason")
 REVIEW_COLUMNS = tuple(c for c in SHEET_COLUMNS if c not in SEALED_COLUMNS)
 VERDICTS = ("reef", "non-reef", "unsure")
+# Dropped-reef (C.5) measures content filters only; dup/cap/fetch drops are not content judgements.
+CONTENT_DROP_PREFIXES = ("cascade:", "privacy_", "low_visibility")
+
+
+def is_content_drop(excluded_reason: str) -> bool:
+    return str(excluded_reason or "").startswith(CONTENT_DROP_PREFIXES)
 
 
 def _rank(seed: int, item_id: str) -> str:

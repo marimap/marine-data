@@ -36,6 +36,7 @@ def _cmd_select_pool(args: argparse.Namespace) -> int:
     heldout: set[str] = set()
     for p in args.heldout_keys or []:
         heldout |= {k.strip() for k in p.read_text().splitlines() if k.strip()}
+    plan = load_plan(args.plan) if args.plan else None
     summary = run_select_pool(
         args.meta,
         args.out,
@@ -43,7 +44,8 @@ def _cmd_select_pool(args: argparse.Namespace) -> int:
         heldout=heldout,
         pool_cfg=load_pool_config(),
         apply_cap=not args.no_caps,
-        source_max_rows=load_plan(args.plan)["source_max_rows"] if args.plan else None,
+        source_max_rows=plan["source_max_rows"] if plan else None,
+        excluded_sources=plan["excluded_sources"] if plan else None,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 1 if summary["cap_error"] else 0

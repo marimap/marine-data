@@ -11,7 +11,14 @@ from typing import Any
 
 from ..gates.pool_audit import sha256_file, sheet_path
 from ..gates.pool_config import PoolConfig
-from .audit_pool import KEPT, REVIEW_COLUMNS, SHEET_COLUMNS, VERDICTS, load_pool_sample
+from .audit_pool import (
+    KEPT,
+    REVIEW_COLUMNS,
+    SHEET_COLUMNS,
+    VERDICTS,
+    is_content_drop,
+    load_pool_sample,
+)
 
 
 class AuditSheetError(ValueError):
@@ -60,11 +67,28 @@ def _validate(rows: list[dict[str, str]], sample: list[dict[str, Any]], source: 
         raise AuditSheetError("reviewer is blank on some rows")
 
 
-def score(rows: list[dict[str, str]], groups: dict[str, str], cfg: PoolConfig) -> dict[str, Any]:
-    """C.5 rule. Unsure is excluded from both rates and reported; too many unsure = FAIL."""
+def score(
+    rows: list[dict[str, str]],
+    groups: dict[str, str],
+    cfg: PoolConfig,
+    drop_reasons: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """C.5 rule. Unsure is excluded from both rates and reported; too many unsure = FAIL.
+
+    ``drop_reasons`` (item id -> excluded_reason): only content-filter drops (cascade/privacy/
+    low_visibility) count toward dropped-reef; dup/cap/fetch drops are reported, not judged."""
+    reasons_by_id = drop_reasons or {}
+    non_content = {
+        r["item_id"]
+        for r in rows
+        if groups[r["item_id"]] != KEPT
+        and drop_reasons is not None
+        and not is_content_drop(reasons_by_id.get(r["item_id"], ""))
+    }
+    rows_scored = [r for r in rows if r["item_id"] not in non_content]
 
     def reef_rate(group_is_kept: bool) -> tuple[float | None, int]:
-        sel = [r for r in rows if (groups[r["item_id"]] == KEPT) == group_is_kept]
+        sel = [r for r in rows_scored if (groups[r["item_id"]] == KEPT) == group_is_kept]
         decided = [r for r in sel if r["verdict"] != "unsure"]
         reef = sum(1 for r in decided if r["verdict"] == "reef")
         return (reef / len(decided) if decided else None), len(decided)
@@ -82,7 +106,9 @@ def score(rows: list[dict[str, str]], groups: dict[str, str], cfg: PoolConfig) -
     elif precision < cfg.audit_min_precision:
         reasons.append(f"kept-precision {precision:.3f} < {cfg.audit_min_precision}")
     if dropped_reef is None:
-        reasons.append("no decided dropped rows")
+        if not any(groups[r["item_id"]] != KEPT for r in rows):
+            reasons.append("no decided dropped rows")
+        # else: the sample held no content-filter drop to judge (dup/cap drops are not judged)
     elif dropped_reef > cfg.audit_max_dropped_reef:
         reasons.append(f"dropped-reef {dropped_reef:.3f} > {cfg.audit_max_dropped_reef}")
     return {
@@ -94,6 +120,7 @@ def score(rows: list[dict[str, str]], groups: dict[str, str], cfg: PoolConfig) -
         "precision": precision,
         "dropped_reef": dropped_reef,
         "unsure": unsure,
+        "n_dropped_non_content_ignored": len(non_content),
     }
 
 
@@ -121,7 +148,7 @@ def ingest(
         w.writeheader()
         w.writerows(canonical)
     result = {
-        **score(rows, groups, cfg),
+        **score(rows, groups, cfg, {s["item_id"]: s["excluded_reason"] for s in sample}),
         "reviewer": "; ".join(sorted({r["reviewer"] for r in rows})),
         "sheet_sha256": sha256_file(dest),
         "ingested_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),

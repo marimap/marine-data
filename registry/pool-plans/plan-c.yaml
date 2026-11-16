@@ -8,3 +8,19 @@ name: plan-c
 source_max_rows:
   seatizen-sessions: 15000
   sweet-corals-pool: 40000
+# Whole sources out of scope: every live row gets the reason below (evidence: P5 sheet
+# audit-belize-deac-pool.tsv sha256 0c1892fd0b05937926b23a068fa88e52b43d8fc7660fde0bba3e2c4f6b8de181,
+# 2026-11-16: 400/400 "unsure"; Cuddeback open-water trail camera, burned-in date/ID overlay bar).
+# The Caribbean region is therefore empty in plan C.
+excluded_sources:
+  belize-deac-pool: out_of_scope_open_water_camera
+# Low-visibility rule (r24): a row of the source is excluded `low_visibility` unless EVERY listed
+# feature is >= its minimum. Features (scripts/pool_lowvis_features.py, long side 512 px):
+# rms_contrast = std(grey)/255, laplacian_var = var(Laplacian(grey)), saturation_spread = std(HSV S)/255.
+# Fitted by scripts/pool_lowvis_fit.py on the fit half (session split, seed 0) of the 400 P5-marked
+# seatizen items; rule picked to keep the most fit items at reef >= 95 % (unsure excluded) and
+# unsure <= 10 % of kept. Eval-half numbers are in the r24 report.
+low_visibility_rules:
+  seatizen-sessions:
+    laplacian_var: 38.87535163613001
+    rms_contrast: 0.02197887723322585

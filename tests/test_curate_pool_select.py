@@ -87,3 +87,19 @@ def test_cli_writes_selection_and_summary(tmp_path: Path, capsys) -> None:
     assert main(["curate", "select-pool", "--meta", str(meta), "--out", str(out), "--no-caps"]) == 0
     assert (out / "selection.parquet").exists() and (out / "selection-summary.json").exists()
     assert '"selected": 30' in capsys.readouterr().out
+
+
+def test_excluded_source_gets_reason_and_never_selected() -> None:
+    t = _table(
+        _rows("a", "R1", 30), _rows("b", "R2", 30), _rows("c", "R3", 30), _rows("x", "R4", 30)
+    )
+    out, _ = select_pool_tables(
+        t,
+        CFG,
+        pool_cfg=POOL,
+        excluded_sources={"x": "out_of_scope_open_water_camera"},
+    )
+    rows = out.to_pylist()
+    x = [r for r in rows if r["source_id"] == "x"]
+    assert len(x) == 30 and {r["excluded_reason"] for r in x} == {"out_of_scope_open_water_camera"}
+    assert not any(r["selected"] for r in x) and out.num_rows == 120

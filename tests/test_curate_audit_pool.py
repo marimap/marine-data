@@ -222,3 +222,24 @@ def test_cli_registers_html_and_ingest():
     assert p.parse_args(["curate", "audit-ingest", "a.tsv", "--pool-dir", "x"]).tsv == [
         Path("a.tsv")
     ]
+
+
+def test_dropped_reef_ignores_dup_and_cap_drops():
+    from marinedata.curate.audit_ingest import score
+
+    rows = [
+        {"item_id": "k", "verdict": "reef"},
+        {"item_id": "d1", "verdict": "reef"},  # dup drop: not a content judgement
+        {"item_id": "d2", "verdict": "reef"},  # cap drop
+        {"item_id": "d3", "verdict": "non-reef"},  # content drop, correctly dropped
+    ]
+    groups = {"k": "kept", "d1": "dropped", "d2": "dropped", "d3": "dropped"}
+    why = {"k": "", "d1": "dup:dc-1", "d2": "cap_region", "d3": "cascade:blurry"}
+    res = score(rows, groups, CFG, why)
+    assert res["dropped_reef"] == 0.0 and res["n_dropped_decided"] == 1
+    assert res["n_dropped_non_content_ignored"] == 2 and res["verdict"] == "PASS"
+    # without reasons every dropped row counts (old behaviour)
+    assert score(rows, groups, CFG)["dropped_reef"] == 2 / 3
+    # a sample with no content drop at all: nothing to judge, not a failure
+    only_dup = score(rows[:2], groups, CFG, why)
+    assert only_dup["dropped_reef"] is None and "no decided dropped" not in only_dup["reason"]

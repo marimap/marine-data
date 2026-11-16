@@ -70,14 +70,16 @@ def render(pool: Path, gates: Path | None, exit_codes: str) -> str:
     total = sum(r["kept"] for r in rows) or 1
     out += ["", "## Retained share and exclusions per source"]
     out.append(
-        "| source | retained | share | dup | cascade | privacy_face | cap_source | cap_region |"
+        "| source | retained | share | dup | cascade | privacy_face | low_vis | out_of_scope | "
+        "cap_source | cap_region |"
     )
-    out.append("|---|---|---|---|---|---|---|---|")
+    out.append("|---|---|---|---|---|---|---|---|---|---|")
     for r in rows:
         e = r["excluded"]
         out.append(
             f"| {r['source']} | {r['kept']} | {r['kept'] / total:.3f} | {e.get('dup', 0)} | "
-            f"{e.get('cascade', 0)} | {e.get('privacy_face', 0)} | {e.get('cap_source', 0)} | "
+            f"{e.get('cascade', 0)} | {e.get('privacy_face', 0)} | {e.get('low_visibility', 0)} | "
+            f"{e.get('out_of_scope_open_water_camera', 0)} | {e.get('cap_source', 0)} | "
             f"{e.get('cap_region', 0)} |"
         )
     regions = Counter(
@@ -85,6 +87,17 @@ def render(pool: Path, gates: Path | None, exit_codes: str) -> str:
     )
     out += ["", "## Retained per region", "| region | retained | share |", "|---|---|---|"]
     out += [f"| {k} | {v} | {v / total:.3f} |" for k, v in sorted(regions.items())]
+    empty = sorted({"Caribbean"} - set(regions)) if regions else []
+    if empty or any(r["excluded"].get("out_of_scope_open_water_camera") for r in rows):
+        out += [
+            "",
+            "## Notes (r24)",
+            "- belize-deac-pool is out of scope (`out_of_scope_open_water_camera`: Cuddeback "
+            "open-water trail camera, burned-in overlay bar; P5 sheet 400/400 unsure). "
+            + ("The Caribbean region is empty in this pool." if empty else ""),
+            "- seatizen-sessions: `low_visibility` rule (pool-plans/plan-c.yaml); its P5 is "
+            "scored on the eval-half items that pass the rule.",
+        ]
     out += ["", "## Not fetched, by reason"]
     for r in rows:
         why = ", ".join(f"{k}: {v}" for k, v in r["failed_by_reason"].items()) or "none"
