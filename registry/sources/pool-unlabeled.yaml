@@ -274,3 +274,55 @@ sources:
     homepage: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/5IOMOW
     loader: { layout: metadata-only }
     tags: [pretrain-pool, sequence]
+
+  - id: imos-auv-pool
+    name: IMOS AUV Facility - benthic stills of tropical and subtropical campaigns (pool view)
+    domain: coral
+    family: imos-auv
+    related: [imos-auv]
+    release_skip_reason: "no-staged-images: pretrain-pool source, dry-run only (metadata registered, nothing downloaded)"
+    description: >
+      Left-colour-camera benthic stills of the IMOS Autonomous Underwater Vehicle Facility (Sirius / Nimbus) from the
+      tropical and subtropical campaigns: Great Barrier Reef x6, Coral Sea 2020, Elizabeth-Middleton Reefs 2020,
+      Ningaloo x3, Scott Reef x3 and Solitary Islands 2012. Anonymous public bucket s3://imos-data/IMOS/AUV/; per dive
+      the i*_subsample20 frames, else every 20th i*_gtif frame. Temperate campaigns are not in this source.
+      Pretraining pool only. The id carries -pool because `imos-auv` is the older registry row (spec-fauna.yaml).
+    licence: CC-BY-4.0
+    legal_basis: licence
+    redistribution: ok
+    provenance: public
+    access_class: open
+    licence_per_row: false
+    licence_evidence: >-
+      https://imos.org.au/conditions-of-use (fetched 2026-11-16): "IMOS data, and the majority of AODN data, is
+      licensed under a Creative Commons Attribution 4.0 International License"; no AI or TDM clause on that page;
+      imos.org.au/robots.txt allows all; the bucket has no robots or terms file. The page names "the majority" of AODN
+      data, so the per-dataset metadata record decides; it was not re-read for the AUV collection (agent check; human
+      reviewer pending).
+    verification:
+      verified_on: 2026-11-16
+      verified_by: "agent check: https://imos.org.au/conditions-of-use CC BY 4.0 statement + robots.txt (mds-pool r34); human reviewer pending"
+      method: dataset-card
+    access:
+      method: http
+      uri: https://imos-data.s3.ap-southeast-2.amazonaws.com/IMOS/AUV/
+      notes: "anonymous S3 listing + GET, one process, at most 4 requests/s (Yohan, 2026-11-16)"
+    modalities: [image]
+    capabilities: [general-pretraining]
+    habitat: [coral_reef]
+    coverage:
+      regions: [gbr-australia]
+      ecoregions: ["Great Barrier Reef", "Coral Sea", "Ningaloo", "Scott Reef", "Solitary Islands"]
+    expect_geo: expected
+    expect_date: required
+    split_group:
+      pattern: '^(IMOS/AUV/[^/]+/[^/]+)/'
+      match_field: upstream_path
+      template: "imos-auv/{group}"
+    n_images: 0
+    n_images_method: "pending"
+    n_images_note: "ranked manifest of the first wave: ~/.cache/marinedata/imos-w1/manifest.parquet (r34); count not registered until a wave is fetched"
+    citation: "Integrated Marine Observing System (IMOS) - AUV Facility, https://imos.org.au/facility/autonomous-underwater-vehicles"
+    homepage: https://imos.org.au/facility/autonomous-underwater-vehicles
+    loader: { layout: metadata-only }
+    tags: [pretrain-pool]

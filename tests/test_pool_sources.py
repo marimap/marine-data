@@ -22,6 +22,7 @@ POOL_IDS = (
     "usgs-p1whktrd",
     "pangaea-roelfsema-pool",
     "belize-deac-pool",
+    "imos-auv-pool",
 )
 ALLOWED_TIERS = {Tier.OWN, Tier.PERMISSIVE}  # D9: v1 pool is T0/T1 only
 REGION_LABEL = {
@@ -31,6 +32,7 @@ REGION_LABEL = {
     "usgs-p1whktrd": "Florida",
     "pangaea-roelfsema-pool": "GBR/Australia",
     "belize-deac-pool": "Caribbean",
+    "imos-auv-pool": "GBR/Australia",
 }
 
 
