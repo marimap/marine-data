@@ -14,10 +14,13 @@ flag overrides this), and the tag must not exist on the repo yet. It then upload
 commit the card upload made, never the head of the branch. It never creates a repo or changes its
 visibility: both exist already and their visibility is set by hand.
 
-The gate verdict mirrors ``gates.verdict`` (P1.6): a gate counts as required when
-``summary.required_for_publish`` lists it, or when its entry says ``required: true``; with no
-summary the default set (:data:`DEFAULT_REQUIRED_GATES`) applies. A required gate that is
-missing, skipped or failed blocks the publish.
+The gate verdict (``gates.publish_verdict``) requires the UNION of the default set
+(:data:`DEFAULT_REQUIRED_GATES`: REQUIRED + FAIL_CLOSED), whatever ``summary.required_for_publish``
+lists, and every entry flagged ``required: true``. The summary can add gates, never remove one. A
+required gate that is missing, skipped or failed blocks the publish.
+
+A release whose RELEASE.json says ``kind: pool`` goes through :mod:`release_publish_pool`
+instead: one additive commit that adds the pretrain-pool config to the live repo.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .flavours import flavour_spec
-from .gates import GATES_FILE, REQUIRED, gate_status, publish_verdict, read_gates
+from .gates import FAIL_CLOSED, GATES_FILE, REQUIRED, gate_status, publish_verdict, read_gates
 from .release_lock import LOCK_FILE, lock_sha256
 from .release_provenance import stage_provenance
 
@@ -40,7 +43,7 @@ RELEASE_FILE = "RELEASE.json"
 CARD_FILE = "README.md"
 TOKEN_ENV = "HF_TOKEN"
 SUMMARY_KEY = "summary"
-DEFAULT_REQUIRED_GATES = REQUIRED
+DEFAULT_REQUIRED_GATES = (*REQUIRED, *FAIL_CLOSED)
 FROZEN_VERSION = (1,)
 """The v1.0 release (``1``, ``1.0``, ``v1.0``, ``v1.0.0``): live on the Hub and frozen."""
 PROVENANCE_DIR = "provenance"
@@ -335,6 +338,10 @@ def cmd_release_publish(args: argparse.Namespace) -> int:
 
     token = os.environ.get(TOKEN_ENV, "")
     folder = args.folder or args.out / "releases" / args.release_id / args.flavour
+    from . import release_publish_pool as pool
+
+    if pool.is_pool_release(args.release_dir or folder):
+        return pool.run(args)
     if args.list_parts:
         if not parts.data_configs(folder):
             return _refuse([f"no parquet shard under {folder}/data/<config>/"])
@@ -409,6 +416,11 @@ def add_publish_parser(release_sub: argparse._SubParsersAction) -> None:
     p.add_argument(
         "--v1-dir", dest="v1_dir", type=Path, default=None, metavar="DIR",
         help="a checkout of the v1.0 repo: the plan lists the paths this publish adds and replaces",
+    )  # fmt: skip
+    p.add_argument("--ops-out", type=Path, default=None, help="pool release: op list (TSV)")
+    p.add_argument(
+        "--readme-diff-out", dest="readme_diff_out", type=Path, default=None,
+        help="pool release: write the README diff (old Hub -> merged)",
     )  # fmt: skip
     p.add_argument(
         "--go", action="store_true", help=f"upload for real; needs {TOKEN_ENV} in the environment"

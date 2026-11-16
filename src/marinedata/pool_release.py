@@ -106,9 +106,11 @@ def write_release_json(
     sources: list[dict[str, Any]],
     rows: int,
     plan: Mapping[str, Any] | None,
+    lock_sha256: str | None = None,
 ) -> Path:
     spec = flavour_spec(flavour)
     data: dict[str, Any] = {
+        "kind": "pool",
         "release": release_id,
         "flavour": flavour,
         "repo_id": spec.repo_id,
@@ -116,6 +118,8 @@ def write_release_json(
         "configs": {CONFIG_ID: {SPLIT: rows}},
         "lock_sources": sources,
     }
+    if lock_sha256:
+        data["lock_sha256"] = lock_sha256
     if plan and plan.get("labels") == "none":
         data["unlabelled_configs"] = {
             CONFIG_ID: {"labels": "none", "declared_by": f"pool plan {plan.get('name')}"}

@@ -275,6 +275,7 @@ def _write_release(
     import pyarrow.parquet as pq
 
     from .curate.pool_plan import load_plan
+    from .pool_lock import write_pool_lock
     from .pool_release import (
         _load_registry,
         derive_flavour,
@@ -282,6 +283,7 @@ def _write_release(
         write_readme,
         write_release_json,
     )
+    from .release_lock import lock_sha256
 
     values = [e.values for e in exported]
     licences = {v["source_id"]: v["license"] for v in values}
@@ -289,6 +291,18 @@ def _write_release(
     plan_file = pool_dir / "plan.yaml"
     plan = load_plan(plan_file) if plan_file.is_file() else None
     sources = lock_sources(values, keep, _load_registry())
+    lock = write_pool_lock(
+        out_dir,
+        release_id=release_id,
+        flavour=flavour,
+        config=CONFIG_ID,
+        plan_file=plan_file,
+        pool_parquet=next(
+            (f for f in (pool_dir / "pool.parquet", pool_dir / "pool.jsonl") if f.is_file()), None
+        ),
+        shards=shards,
+        sources=sources,
+    )
     write_release_json(
         out_dir,
         release_id=release_id,
@@ -296,6 +310,7 @@ def _write_release(
         sources=sources,
         rows=len(values),
         plan=plan,
+        lock_sha256=lock_sha256(lock),
     )
     attribution: dict[str, str] = {}
     for r in sorted(pq.read_table(attr_path).to_pylist(), key=lambda r: r["kind"] != "source"):

@@ -60,6 +60,7 @@ def _make_pool(d, n: int = 20, **override):
             }
         )
     (d / "pool.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    (d / "plan.yaml").write_text("name: plan-t\nlabels: none\n")
     emb = np.random.default_rng(1).normal(size=(n, 16)).astype(np.float32)
     emb /= np.linalg.norm(emb, axis=1, keepdims=True)
     # eval embeddings orthogonal-ish: a distinct draw
