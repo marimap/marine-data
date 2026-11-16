@@ -31,6 +31,7 @@ import yaml
 
 from .pool_card_fixup import croissant_is_additive, dump, merge_croissant, update_card_version
 from .pool_card_merge import CONFIG_ID, CardMergeError, merge_card, version_row
+from .pool_card_totals import bump_croissant, new_source_count, update_card_totals
 from .pool_lock import pool_lock_problems
 from .release_lock import LOCK_FILE
 from .release_provenance import _scrub
@@ -142,25 +143,33 @@ def readme_diff(old: str, new: str) -> str:
     )
 
 
-def merged_readme(hub_readme: str, folder: Path, release_dir: Path, tag: str) -> str:
+def merged_readme(
+    hub_readme: str, folder: Path, release_dir: Path, tag: str, gates: tuple[str, ...] = ()
+) -> str:
     release = json.loads((release_dir / "RELEASE.json").read_text())
     rows = release["configs"][CONFIG_ID]["train"]
     date = datetime.now(UTC).date().isoformat()
     row = version_row(tag, date, rows, len(release["lock_sources"]))
+    section = (folder / "CARD_SECTION.md").read_text()
     try:
-        merged = merge_card(
-            hub_readme, (folder / README).read_text(), (folder / "CARD_SECTION.md").read_text(), row
-        )
-        return update_card_version(merged, tag, date)
+        merged = merge_card(hub_readme, (folder / README).read_text(), section, row)
+        merged = update_card_version(merged, tag, date)
+        return update_card_totals(merged, section, tag, date, rows, sorted(gates))
     except CardMergeError as exc:
         raise PoolPublishRefused([f"card merge: {exc}"]) from exc
 
 
-def merged_croissant(hub_croissant: str, folder: Path) -> str:
-    """The Hub root croissant.json with the pool record merged in; refuses a non-additive result."""
+def merged_croissant(
+    hub_croissant: str, folder: Path, hub_readme: str, tag: str, date: str | None = None
+) -> str:
+    """The Hub root croissant.json with the pool record merged in and its version, date and counts
+    bumped; refuses a non-additive result."""
     root = json.loads(hub_croissant)
+    date = date or datetime.now(UTC).date().isoformat()
     try:
         merged = merge_croissant(root, json.loads((folder / "croissant.json").read_text()))
+        section = (folder / "CARD_SECTION.md").read_text()
+        merged = bump_croissant(merged, tag, date, new_source_count(hub_readme, section))
     except CardMergeError as exc:
         raise PoolPublishRefused([f"croissant merge: {exc}"]) from exc
     problems = croissant_is_additive(root, merged)
@@ -223,11 +232,11 @@ def run(args) -> int:
         hub_readme = Path(
             hf_hub_download(repo, README, repo_type="dataset", revision=parent)
         ).read_text()
-        readme = merged_readme(hub_readme, folder, release_dir, tag)
+        readme = merged_readme(hub_readme, folder, release_dir, tag, required)
         hub_croissant = Path(
             hf_hub_download(repo, ROOT_CROISSANT, repo_type="dataset", revision=parent)
         ).read_text()
-        croissant = merged_croissant(hub_croissant, folder)
+        croissant = merged_croissant(hub_croissant, folder, hub_readme, tag)
         ops = plan_ops(folder, release_dir, hub_files, readme, croissant)
         assert_additive(ops)
         if tag in {r.name for r in api.list_repo_refs(repo, repo_type="dataset").tags}:

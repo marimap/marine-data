@@ -15,6 +15,8 @@ import re
 
 from .pool_card_merge import CONFIG_ID, CardMergeError, front_matter
 
+# top-level keys an additive release restates (version, date, counts in the text)
+VERSION_KEYS = ("version", "datePublished", "description", "citeAs")
 _CONFIG_LINE = re.compile(r"^- config_name: ", re.MULTILINE)
 _SENTENCE = re.compile(r"The data ships as \d+ streamable Parquet configurations\.")
 _RELEASE = re.compile(r"The current release is v[\d.]+ \(published [\d-]+\)")
@@ -101,7 +103,7 @@ def croissant_is_additive(old: dict, new: dict) -> list[str]:
     """Problems if ``new`` is not ``old`` plus additions (empty list when it is)."""
     bad = []
     for key in old:
-        if key in ("distribution", "recordSet", "license"):
+        if key in ("distribution", "recordSet", "license") or key in VERSION_KEYS:
             continue
         if new.get(key) != old[key]:
             bad.append(f"top-level {key} changed")
