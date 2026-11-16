@@ -170,6 +170,17 @@ def _p5_p6(
             if source in inp.audits
             else "missing"
         )
+        rec = inp.audits.get(source)
+        if isinstance(rec, Mapping):
+            counts[f"p5:{source}"] = {
+                "n_kept": rec.get("n_kept", rec.get("n_kept_decided")),
+                "n_content_dropped": rec.get("n_content_dropped", rec.get("n_dropped_decided")),
+                "kept_precision": rec.get("precision"),
+                "unsure": rec.get("unsure"),
+                "dropped_reef": rec.get("dropped_reef"),
+                "dropped_reef_mode": rec.get("dropped_reef_mode", "gating"),
+                "verdict": rec.get("verdict"),
+            }
         if why:
             out.fail("P5", f"source {source} ({n} rows): curation audit {why}")
     if inp.privacy_scanned is None or inp.privacy_scanned < len(rows):

@@ -259,3 +259,54 @@ def test_privacy_drops_not_scored_but_reported():
     assert res["dropped_reef"] == 0.0 and res["n_dropped_decided"] == 1
     assert res["n_privacy_drops_not_scored"] == 1 and res["privacy_drops_reef"] == 1
     assert res["verdict"] == "PASS"
+
+
+def _p5_sample(kept_verdict="reef", n_kept=20, dropped_verdict="reef", n_dropped=5):
+    rows = [{"item_id": f"k{i}", "verdict": kept_verdict} for i in range(n_kept)]
+    rows += [{"item_id": f"d{i}", "verdict": dropped_verdict} for i in range(n_dropped)]
+    groups = {r["item_id"]: ("kept" if r["item_id"][0] == "k" else "dropped") for r in rows}
+    why = {r["item_id"]: ("" if groups[r["item_id"]] == "kept" else "low_visibility") for r in rows}
+    return rows, groups, why
+
+
+def test_p5_informational_dropped_reef_passes_but_gating_fails():
+    from marinedata.curate.audit_ingest import score
+
+    rows, groups, why = _p5_sample()
+    gating = score(rows, groups, CFG, why)
+    assert gating["dropped_reef"] == 1.0 and gating["verdict"] == "FAIL"
+    assert gating["dropped_reef_mode"] == "gating"
+    info = score(rows, groups, CFG, why, "informational")
+    assert info["dropped_reef"] == 1.0 and info["dropped_reef_mode"] == "informational"
+    assert info["verdict"] == "PASS" and info["reason"] == ""
+
+
+def test_p5_informational_still_fails_hard_numbers():
+    from marinedata.curate.audit_ingest import score
+
+    rows, groups, why = _p5_sample(kept_verdict="non-reef")
+    res = score(rows, groups, CFG, why, "informational")
+    assert res["verdict"] == "FAIL" and "kept-precision" in res["reason"]
+    rows, groups, why = _p5_sample(kept_verdict="unsure")
+    res = score(rows, groups, CFG, why, "informational")
+    assert res["verdict"] == "FAIL" and "unsure" in res["reason"]
+    with pytest.raises(ValueError):
+        score(rows, groups, CFG, why, "lenient")
+
+
+def test_p5_gate_lists_per_source_entry_with_mode():
+    from marinedata.curate.audit_ingest import score
+
+    rows, groups, why = _p5_sample()
+    rec = {**score(rows, groups, CFG, why, "informational"), "sheet_sha256": "x"}
+    gate_rows = [
+        {"image_sha256": f"s{i}", "source_id": "src-a", "region": "R", "excluded_reason": None}
+        for i in range(12)
+    ]
+    res = run_pool_gate(
+        gate_rows, PoolInputs(audits={"src-a": rec}, audit_sheets={"src-a": "x"}), CFG
+    )
+    entry = res.counts["p5:src-a"]
+    assert entry["dropped_reef_mode"] == "informational" and entry["dropped_reef"] == 1.0
+    assert entry["verdict"] == "PASS"
+    assert not any(line.startswith("P5") for line in res.failures)

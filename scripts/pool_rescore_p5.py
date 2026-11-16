@@ -53,7 +53,7 @@ def _refresh(sheet: list[dict], pool_rows: dict) -> list[dict]:
     ]
 
 
-def _variant(kept: list[dict], dropped: list[dict], cfg) -> dict:  # type: ignore[no-untyped-def]
+def _variant(kept: list[dict], dropped: list[dict], cfg, mode: str = "gating") -> dict:  # type: ignore[no-untyped-def]
     kd = [r for r in kept if r["verdict"] != "unsure"]
     dd = [r for r in dropped if r["verdict"] != "unsure"]
     unsure = sum(r["verdict"] == "unsure" for r in kept)
@@ -64,7 +64,7 @@ def _variant(kept: list[dict], dropped: list[dict], cfg) -> dict:  # type: ignor
         reasons.append(f"kept-precision {precision} < {cfg.audit_min_precision}")
     if kept and unsure > cfg.audit_max_unsure_share * len(kept):
         reasons.append(f"unsure {unsure}/{len(kept)} exceeds {cfg.audit_max_unsure_share:.0%}")
-    if dreef is not None and dreef > cfg.audit_max_dropped_reef:
+    if mode == "gating" and dreef is not None and dreef > cfg.audit_max_dropped_reef:
         reasons.append(f"dropped-reef {dreef:.3f} > {cfg.audit_max_dropped_reef}")
     return {
         "n_kept": len(kept),
@@ -78,17 +78,18 @@ def _variant(kept: list[dict], dropped: list[dict], cfg) -> dict:  # type: ignor
         "dropped_nonreef_n": sum(r["verdict"] == "non-reef" for r in dd),
         "dropped_unsure": len(dropped) - len(dd),
         "dropped_reef": dreef,
+        "dropped_reef_mode": mode,
         "verdict": "FAIL" if reasons else "PASS",
         "reason": "; ".join(reasons),
     }
 
 
-def _seatizen(pool, dest, full, sheet, pool_rows, cfg, rule, old, now):  # type: ignore[no-untyped-def]
+def _seatizen(pool, dest, full, sheet, pool_rows, cfg, rule, old, now, mode):  # type: ignore[no-untyped-def]
     ev = _refresh([r for r in sheet if split_half(r["session"], 0) == "eval"], pool_rows)
     why = {r["item_id"]: r["excluded_reason"] for r in ev}
     kept = [r for r in ev if r["group"] == "kept"]
     drop_a = [r for r in ev if r["group"] != "kept" and is_content_drop(why[r["item_id"]])]
-    a = _variant(kept, drop_a, cfg)
+    a = _variant(kept, drop_a, cfg, mode)
     feats = {
         r["image_sha256"]: r
         for r in pq.read_table(pool / f"lowvis-features-{SEATIZEN}.parquet").to_pylist()
@@ -99,7 +100,7 @@ def _seatizen(pool, dest, full, sheet, pool_rows, cfg, rule, old, now):  # type:
         return f is not None and all(f[k] >= t for k, t in rule.items())
 
     pool_ok = [r for r in ev if why[r["item_id"]] == "" or is_content_drop(why[r["item_id"]])]
-    b = _variant([r for r in pool_ok if ok(r)], [r for r in pool_ok if not ok(r)], cfg)
+    b = _variant([r for r in pool_ok if ok(r)], [r for r in pool_ok if not ok(r)], cfg, mode)
     _write(dest, kept)
     return {
         **a,
@@ -121,6 +122,8 @@ def _seatizen(pool, dest, full, sheet, pool_rows, cfg, rule, old, now):  # type:
 
 def main(pool: Path) -> int:
     cfg = load_pool_config()
+    plan = load_plan(Path(sys.argv[2]))
+    mode = plan["p5"].get("dropped_reef", "gating")
     ctx_path = pool / "pool-context.json"
     ctx = json.loads(ctx_path.read_text())
     audits = dict(ctx["audits"])
@@ -140,7 +143,9 @@ def main(pool: Path) -> int:
         if source != SEATIZEN:
             fresh = _refresh(sheet, pool_rows)
             groups = {r["item_id"]: r["group"] for r in fresh}
-            res = score(fresh, groups, cfg, {r["item_id"]: r["excluded_reason"] for r in fresh})
+            res = score(
+                fresh, groups, cfg, {r["item_id"]: r["excluded_reason"] for r in fresh}, mode
+            )
             _write(dest, fresh)
             audits[source] = {
                 **res,
@@ -152,9 +157,9 @@ def main(pool: Path) -> int:
                 "drops not scored; dropped-reef over cascade/low_visibility drops",
             }
             continue
-        rule = load_plan(Path(sys.argv[2]))["low_visibility_rules"][source]
+        rule = plan["low_visibility_rules"][source]
         audits[source] = _seatizen(
-            pool, dest, full, sheet, pool_rows, cfg, rule, audits[source], now
+            pool, dest, full, sheet, pool_rows, cfg, rule, audits[source], now, mode
         )
     notes = (
         "P5 dropped-reef scores image-content filters only (cascade, low_visibility). privacy_* "

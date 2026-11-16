@@ -29,6 +29,7 @@ from .gates.pool_config import PoolConfig, load_pool_config
 from .gates.pool_load import PoolLoadError, read_rows
 from .hf_parquet import IMAGE, ConfigSpec, ExportRow, plan_config, write_shard
 from .metadata_release import _generalize
+from .pool_qc_card import qc_section
 
 CONFIG_ID = "pretrain-pool"
 SPLIT = "train"
@@ -296,7 +297,8 @@ def build_pool_config(
     attr_path = out_dir / "ATTRIBUTION.parquet"
     write_attribution(attr_path, attribution)
     (out_dir / "ATTRIBUTION.md").write_text(attribution_markdown(attribution))
-    (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path))
+    qc = qc_section(pool_dir, cfg) if (pool_dir / "pool-context.json").is_file() else ""
+    (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path) + ("\n" + qc if qc else ""))
     report = {
         "config": CONFIG_ID,
         "rows": len(exported),

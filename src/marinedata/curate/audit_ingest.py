@@ -21,6 +21,10 @@ from .audit_pool import (
     load_pool_sample,
 )
 
+DROPPED_REEF_GATING = "gating"
+DROPPED_REEF_INFORMATIONAL = "informational"
+DROPPED_REEF_MODES = (DROPPED_REEF_GATING, DROPPED_REEF_INFORMATIONAL)
+
 
 class AuditSheetError(ValueError):
     """The sheet cannot be ingested (partial, wrong ids, wrong source, ...). Nothing is written."""
@@ -73,13 +77,20 @@ def score(
     groups: dict[str, str],
     cfg: PoolConfig,
     drop_reasons: dict[str, str] | None = None,
+    dropped_reef_mode: str = DROPPED_REEF_GATING,
 ) -> dict[str, Any]:
     """C.5 rule. Unsure is excluded from both rates and reported; too many unsure = FAIL.
 
     ``drop_reasons`` (item id -> excluded_reason): only content-filter drops
     (cascade/low_visibility) count toward dropped-reef; privacy_* drops are intentional
     (reported separately as n_privacy_drops_not_scored); dup/cap/fetch drops are reported, not
-    judged."""
+    judged.
+
+    ``dropped_reef_mode``: ``gating`` (default) fails on dropped-reef > the threshold;
+    ``informational`` still computes and reports it but the verdict comes from kept-precision and
+    the unsure share only (a wrongly dropped frame costs data, a wrongly kept one contaminates)."""
+    if dropped_reef_mode not in DROPPED_REEF_MODES:
+        raise ValueError(f"dropped_reef_mode must be one of {DROPPED_REEF_MODES}")
     reasons_by_id = drop_reasons or {}
     non_content = {
         r["item_id"]
@@ -108,7 +119,9 @@ def score(
         reasons.append("no decided kept rows")
     elif precision < cfg.audit_min_precision:
         reasons.append(f"kept-precision {precision:.3f} < {cfg.audit_min_precision}")
-    if dropped_reef is None:
+    if dropped_reef_mode == DROPPED_REEF_INFORMATIONAL:
+        pass
+    elif dropped_reef is None:
         if not any(groups[r["item_id"]] != KEPT for r in rows):
             reasons.append("no decided dropped rows")
         # else: the sample held no content-filter drop to judge (dup/cap drops are not judged)
@@ -122,6 +135,7 @@ def score(
         "n_dropped_decided": n_dropped,
         "precision": precision,
         "dropped_reef": dropped_reef,
+        "dropped_reef_mode": dropped_reef_mode,
         "unsure": unsure,
         "n_dropped_non_content_ignored": len(non_content),
         "n_privacy_drops_not_scored": sum(
@@ -138,7 +152,12 @@ def score(
 
 
 def ingest(
-    tsvs: Sequence[Path], pool_dir: Path, cfg: PoolConfig, seed: int, now: datetime | None = None
+    tsvs: Sequence[Path],
+    pool_dir: Path,
+    cfg: PoolConfig,
+    seed: int,
+    now: datetime | None = None,
+    dropped_reef_mode: str = DROPPED_REEF_GATING,
 ) -> tuple[str, dict[str, Any]]:
     """Validate, score, store the canonical sheet and update ``pool-context.json``."""
     rows = read_sheets(tsvs)
@@ -161,7 +180,13 @@ def ingest(
         w.writeheader()
         w.writerows(canonical)
     result = {
-        **score(rows, groups, cfg, {s["item_id"]: s["excluded_reason"] for s in sample}),
+        **score(
+            rows,
+            groups,
+            cfg,
+            {s["item_id"]: s["excluded_reason"] for s in sample},
+            dropped_reef_mode,
+        ),
         "reviewer": "; ".join(sorted({r["reviewer"] for r in rows})),
         "sheet_sha256": sha256_file(dest),
         "ingested_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),

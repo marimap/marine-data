@@ -10,6 +10,7 @@ exhausted. Deterministic for a seed, independent of the row order of the input.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,9 @@ _KNOWN = {
     "excluded_sources",
     "low_visibility_rules",
     "cascade_off_sources",
+    "p5",
 }
+P5_MODES = ("gating", "informational")
 FEATURES = ("rms_contrast", "laplacian_var", "saturation_spread")  # scripts/pool_lowvis_features.py
 
 
@@ -51,6 +54,16 @@ def load_plan(path: Path) -> dict[str, Any]:
         isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in off.items()
     ):
         raise ValueError(f"{path}: cascade_off_sources must map source id -> evidence text")
+    p5 = raw.get("p5") or {}
+    if not isinstance(p5, dict) or set(p5) - {"dropped_reef", "decided_by", "date", "reason"}:
+        raise ValueError(f"{path}: p5 takes dropped_reef, decided_by, date, reason")
+    if p5.get("dropped_reef", "gating") not in P5_MODES:
+        raise ValueError(f"{path}: p5.dropped_reef must be one of {P5_MODES}")
+    if p5.get("dropped_reef") == "informational" and not all(
+        isinstance(p5.get(k), (str, date)) and str(p5[k]).strip()
+        for k in ("decided_by", "date", "reason")
+    ):
+        raise ValueError(f"{path}: informational p5.dropped_reef needs decided_by, date, reason")
     rules = raw.get("low_visibility_rules") or {}
     if not isinstance(rules, dict) or not all(
         isinstance(r, dict)
@@ -68,6 +81,7 @@ def load_plan(path: Path) -> dict[str, Any]:
         "source_max_rows": dict(caps),
         "excluded_sources": dict(barred),
         "cascade_off_sources": dict(off),
+        "p5": {k: str(v) for k, v in p5.items()},
     }
 
 

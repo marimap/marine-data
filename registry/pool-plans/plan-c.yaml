@@ -34,3 +34,12 @@ low_visibility_rules:
 cascade_off_sources:
   ncrmp-pacific-pool: "P5 sheet 15dfd80f: 11/11 decided cascade drops are reef"
   pangaea-roelfsema-pool: "P5 sheet db7522ab: 2/2 decided cascade drops are reef"
+# P5 dropped-reef is informational for this pool (unlabelled pretraining imagery): computed and
+# reported per source, never fails the gate. Hard criteria are unchanged (kept-precision >= 0.95,
+# unsure <= 10 % among kept). A wrongly dropped frame only costs data; a wrongly kept one
+# contaminates pretraining. Default everywhere else stays gating.
+p5:
+  dropped_reef: informational
+  decided_by: maintainer
+  date: "2026-11-16"
+  reason: "wrongly dropped frames only cost data; wrongly kept frames contaminate pretraining; the seatizen sample has no non-reef verdicts so its dropped-reef is degenerate"

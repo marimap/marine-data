@@ -145,3 +145,22 @@ def test_build_fetch_rows_selected_only_and_counts():
     )  # fmt: skip
     rows = build_fetch_rows(t, [True, False])
     assert rows["item_id"].to_pylist() == ["a"] and kind_counts(rows) == {"h": {"file": 1}}
+
+
+def test_plan_p5_informational_validated(tmp_path):
+    from marinedata.curate.pool_plan import load_plan
+
+    f = tmp_path / "p.yaml"
+    f.write_text(
+        "name: x\np5:\n  dropped_reef: informational\n  decided_by: m\n"
+        "  date: '2026-11-16'\n  reason: r\n"
+    )
+    assert load_plan(f)["p5"]["dropped_reef"] == "informational"
+    f.write_text("name: x\n")
+    assert load_plan(f)["p5"] == {}
+    f.write_text("name: x\np5:\n  dropped_reef: informational\n")
+    with pytest.raises(ValueError):
+        load_plan(f)
+    f.write_text("name: x\np5:\n  dropped_reef: lenient\n")
+    with pytest.raises(ValueError):
+        load_plan(f)

@@ -284,5 +284,10 @@ def test_card_section_is_rendered_from_attribution_parquet(tmp_path):
     build_pool_config(pool, out)
     text = (out / "CARD_SECTION.md").read_text()
     assert text.startswith("## Attribution (pretrain-pool)")
-    assert text == card_section(out / "ATTRIBUTION.parquet")
+    attribution = card_section(out / "ATTRIBUTION.parquet")
+    assert text.startswith(attribution)
     assert (out / "ATTRIBUTION.md").read_text() in text
+    qc = text[len(attribution) :]
+    assert "## Curation and QC (pretrain-pool)" in qc
+    assert "**P5 rubric.**" in qc and "SSCD near-duplicate removal" in qc
+    assert "yohan" not in text.lower()
