@@ -243,3 +243,19 @@ def test_dropped_reef_ignores_dup_and_cap_drops():
     # a sample with no content drop at all: nothing to judge, not a failure
     only_dup = score(rows[:2], groups, CFG, why)
     assert only_dup["dropped_reef"] is None and "no decided dropped" not in only_dup["reason"]
+
+
+def test_privacy_drops_not_scored_but_reported():
+    from marinedata.curate.audit_ingest import score
+
+    rows = [
+        {"item_id": "k", "verdict": "reef"},
+        {"item_id": "p1", "verdict": "reef"},  # face drop: intentional, whatever the image shows
+        {"item_id": "c1", "verdict": "non-reef"},
+    ]
+    groups = {"k": "kept", "p1": "dropped", "c1": "dropped"}
+    why = {"k": "", "p1": "privacy_face", "c1": "cascade:blurry"}
+    res = score(rows, groups, CFG, why)
+    assert res["dropped_reef"] == 0.0 and res["n_dropped_decided"] == 1
+    assert res["n_privacy_drops_not_scored"] == 1 and res["privacy_drops_reef"] == 1
+    assert res["verdict"] == "PASS"

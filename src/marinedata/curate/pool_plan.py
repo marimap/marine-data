@@ -18,7 +18,13 @@ import yaml
 from .select import _hash64
 
 CAP_REASON = "plan_cap_source_rows"
-_KNOWN = {"name", "source_max_rows", "excluded_sources", "low_visibility_rules"}
+_KNOWN = {
+    "name",
+    "source_max_rows",
+    "excluded_sources",
+    "low_visibility_rules",
+    "cascade_off_sources",
+}
 FEATURES = ("rms_contrast", "laplacian_var", "saturation_spread")  # scripts/pool_lowvis_features.py
 
 
@@ -40,6 +46,11 @@ def load_plan(path: Path) -> dict[str, Any]:
         isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in barred.items()
     ):
         raise ValueError(f"{path}: excluded_sources must map source id -> excluded_reason")
+    off = raw.get("cascade_off_sources") or {}
+    if not isinstance(off, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in off.items()
+    ):
+        raise ValueError(f"{path}: cascade_off_sources must map source id -> evidence text")
     rules = raw.get("low_visibility_rules") or {}
     if not isinstance(rules, dict) or not all(
         isinstance(r, dict)
@@ -56,6 +67,7 @@ def load_plan(path: Path) -> dict[str, Any]:
         "name": str(raw.get("name", Path(path).stem)),
         "source_max_rows": dict(caps),
         "excluded_sources": dict(barred),
+        "cascade_off_sources": dict(off),
     }
 
 

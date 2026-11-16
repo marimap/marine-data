@@ -24,3 +24,13 @@ low_visibility_rules:
   seatizen-sessions:
     laplacian_var: 38.87535163613001
     rms_contrast: 0.02197887723322585
+# Cascade off (r25): the blurry / near_empty cascade is not applied to these sources. Evidence is
+# the P5 sheet audit of 2026-11-16 (Yohan's marks, cascade drops in the audited sample):
+# ncrmp-pacific-pool sheet sha256 15dfd80ff8bf235c539313d450b0fc063699382cfffe7ef41782a0782fe222d9:
+#   11/11 decided cascade drops are reef; pangaea-roelfsema-pool sheet sha256
+#   db7522abc4cd6ddcb2a42e0d799a5dba020706909e73d36bdedb2fda6f2f6589: 2/2 reef.
+# Rows the cascade had dropped go back through SSCD embed -> dedup against the pool -> privacy -> caps
+# (scripts/pool_restore_cascade.py). Seatizen keeps the cascade (its P5 numbers are in the r25 report).
+cascade_off_sources:
+  ncrmp-pacific-pool: "P5 sheet 15dfd80f: 11/11 decided cascade drops are reef"
+  pangaea-roelfsema-pool: "P5 sheet db7522ab: 2/2 decided cascade drops are reef"

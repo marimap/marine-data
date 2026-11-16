@@ -43,3 +43,18 @@ def test_exclusion_lowvis_and_caps_reset() -> None:
         sum(1 for r in out if r["source_id"] == "a" and not r["excluded_reason"])
         <= 0.4 * len([r for r in out if not r["excluded_reason"]]) + 1e-9
     )
+
+
+def test_plan_cascade_off_sources_validated(tmp_path):
+    import pytest
+
+    from marinedata.curate.pool_plan import load_plan
+
+    good = tmp_path / "p.yaml"
+    good.write_text("cascade_off_sources:\n  a: 'evidence sha 1'\n")
+    assert load_plan(good)["cascade_off_sources"] == {"a": "evidence sha 1"}
+    bad = tmp_path / "q.yaml"
+    bad.write_text("cascade_off_sources:\n  a: ''\n")
+    with pytest.raises(ValueError, match="cascade_off_sources"):
+        load_plan(bad)
+    assert load_plan(tmp_path / "p.yaml")["excluded_sources"] == {}

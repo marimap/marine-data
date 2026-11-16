@@ -91,12 +91,18 @@ def render(pool: Path, gates: Path | None, exit_codes: str) -> str:
     if empty or any(r["excluded"].get("out_of_scope_open_water_camera") for r in rows):
         out += [
             "",
-            "## Notes (r24)",
+            "## Notes (r24, r25)",
             "- belize-deac-pool is out of scope (`out_of_scope_open_water_camera`: Cuddeback "
             "open-water trail camera, burned-in overlay bar; P5 sheet 400/400 unsure). "
             + ("The Caribbean region is empty in this pool." if empty else ""),
             "- seatizen-sessions: `low_visibility` rule (pool-plans/plan-c.yaml); its P5 is "
-            "scored on the eval-half items that pass the rule.",
+            "scored on the eval half (cascade + low_visibility vs low_visibility alone, see the "
+            "audit record in pool-context.json).",
+            "- ncrmp-pacific-pool and pangaea-roelfsema-pool: cascade off "
+            "(`cascade_off_sources`, evidence in the plan); their cascade drops were restored "
+            "through dedup, privacy and caps.",
+            "- P5 dropped-reef counts image-content filters only (cascade, low_visibility). "
+            "`privacy_*` drops are intentional whatever the image shows and are not scored.",
         ]
     out += ["", "## Not fetched, by reason"]
     for r in rows:

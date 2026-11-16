@@ -17,6 +17,7 @@ from .audit_pool import (
     SHEET_COLUMNS,
     VERDICTS,
     is_content_drop,
+    is_privacy_drop,
     load_pool_sample,
 )
 
@@ -75,8 +76,10 @@ def score(
 ) -> dict[str, Any]:
     """C.5 rule. Unsure is excluded from both rates and reported; too many unsure = FAIL.
 
-    ``drop_reasons`` (item id -> excluded_reason): only content-filter drops (cascade/privacy/
-    low_visibility) count toward dropped-reef; dup/cap/fetch drops are reported, not judged."""
+    ``drop_reasons`` (item id -> excluded_reason): only content-filter drops
+    (cascade/low_visibility) count toward dropped-reef; privacy_* drops are intentional
+    (reported separately as n_privacy_drops_not_scored); dup/cap/fetch drops are reported, not
+    judged."""
     reasons_by_id = drop_reasons or {}
     non_content = {
         r["item_id"]
@@ -121,6 +124,16 @@ def score(
         "dropped_reef": dropped_reef,
         "unsure": unsure,
         "n_dropped_non_content_ignored": len(non_content),
+        "n_privacy_drops_not_scored": sum(
+            1 for i in non_content if is_privacy_drop(reasons_by_id.get(i, ""))
+        ),
+        "privacy_drops_reef": sum(
+            1
+            for r in rows
+            if r["item_id"] in non_content
+            and is_privacy_drop(reasons_by_id.get(r["item_id"], ""))
+            and r["verdict"] == "reef"
+        ),
     }
 
 
