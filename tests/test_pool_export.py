@@ -137,14 +137,14 @@ def test_schema_and_rows(tmp_path):
     assert t.column_names == [c for c, _ in COLUMNS]
     row = t.to_pylist()[0]
     assert row["image"]["bytes"] and row["width"] >= 8 and row["licence_tier"] == "T1_PERMISSIVE"
-    assert row["sha256"] == hashlib.sha256(row["image"]["bytes"]).hexdigest()
+    assert row["image_sha256"] == hashlib.sha256(row["image"]["bytes"]).hexdigest()
     assert row["curation_reasons"] == "sharp; reef"
     assert b"huggingface" in t.schema.metadata
 
 
 def test_location_generalised_only_when_sensitive_or_unflagged(tmp_path):
     _, res = _build(tmp_path)
-    rows = {r["sha256"]: r for r in pq.read_table(res.shards[0]).to_pylist()}
+    rows = {r["image_sha256"]: r for r in pq.read_table(res.shards[0]).to_pylist()}
     flags = sorted(r["location_generalised"] for r in rows.values())
     assert flags.count(True) == 1
     gen = next(r for r in rows.values() if r["location_generalised"])

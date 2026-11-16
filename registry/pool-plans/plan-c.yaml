@@ -5,6 +5,10 @@
 # that stay are spread over split_group (session / site) round-robin, seeded -- not head-of-table.
 # A source that is not listed is uncapped.
 name: plan-c
+# Declared unlabelled: this pool carries images and attribution only, no masks or labels. The
+# release build records it in RELEASE.json (`unlabelled_configs`); the masks gate then reports
+# `not_applicable` for the config instead of failing on "no mask rows" (a mask row in it fails).
+labels: none
 source_max_rows:
   seatizen-sessions: 15000
   sweet-corals-pool: 40000

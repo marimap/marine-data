@@ -139,6 +139,17 @@ def read_release(build_dir: Path, release_dir: Path | None = None) -> dict | Non
     return None
 
 
+def unlabelled_configs(release: dict | None) -> frozenset[str]:
+    """Configs a build declares unlabelled (``RELEASE.json`` ``unlabelled_configs``: the pool plan's
+    ``labels: none``). Only the build's own declaration counts; an undeclared config never is."""
+    declared = (release or {}).get("unlabelled_configs") or {}
+    return frozenset(
+        str(c)
+        for c, info in dict(declared).items()
+        if isinstance(info, dict) and info.get("labels") == "none"
+    )
+
+
 def find_split_map(build_dir: Path, release_dir: Path | None = None) -> tuple[Path, str] | None:
     """``(path, "release_dir" | "build_dir")`` of ``SPLIT_MAP.json``: the release dir's if it has
     one, else the build directory's; ``None`` when neither does."""

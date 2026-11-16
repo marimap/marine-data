@@ -32,6 +32,9 @@ class GateResult:
     counts: dict[str, Any] = field(default_factory=dict)
     failures: list[str] = field(default_factory=list)
     skipped: str | None = None
+    not_applicable: str | None = None
+    """Why the gate does not apply to this build (a declared-unlabelled config, masks gate only).
+    The gate did not check anything and says so; ``passed`` is then true for publish."""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "failures", list(self.failures)[:MAX_FAILURES])
@@ -48,6 +51,8 @@ class GateResult:
         }
         if self.skipped is not None:
             out["skipped"] = self.skipped
+        if self.not_applicable is not None:
+            out["not_applicable"] = self.not_applicable
         return out
 
     to_json = to_dict

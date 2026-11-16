@@ -34,6 +34,7 @@ from pathlib import Path
 
 from . import MAX_FAILURES, GateResult
 from .masks_palette import check_condition_row, check_palette_row
+from .shards import config_shards, read_release, unlabelled_configs
 
 NAME = "masks"
 IGNORE = 255
@@ -141,8 +142,10 @@ def run_masks_gate(
     *,
     empty_threshold: float = DEFAULT_EMPTY_THRESHOLD,
     v1_dir: Path | None = None,
+    release_dir: Path | None = None,
 ) -> GateResult:
     build_dir = Path(build_dir)
+    unlabelled = unlabelled_configs(read_release(build_dir, release_dir))
     counts: Counter = Counter()
     found: list[str] = []
     per_source: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -155,6 +158,13 @@ def run_masks_gate(
                 continue
             counts["shards"] += 1
             where = shard.relative_to(root)
+            if root == build_dir and shard.parent.name in unlabelled:
+                counts["failed_unlabelled_has_masks"] += 1
+                found.append(
+                    f"{where} unlabelled_has_masks: config {shard.parent.name!r} is declared "
+                    f"unlabelled (labels: none) but this shard holds {kind} mask rows"
+                )
+                continue
             for index, row in enumerate(rows):
                 problems, empty = _check_row(kind, row)
                 source = str(row.get("source") or row.get("source_id") or "?")
@@ -186,6 +196,23 @@ def run_masks_gate(
                 f"{source}: empty_rate: {stat['empty']}/{stat['rows']} masks have no labelled "
                 f"pixel ({stat['rate']:.1%} > {empty_threshold:.1%})"
             )
+    shipped = set(config_shards(build_dir))
+    if not counts["rows"] and not found and shipped and shipped <= unlabelled:
+        reason = (
+            f"config(s) {sorted(shipped)} declared unlabelled (labels: none) in RELEASE.json "
+            "`unlabelled_configs`; the build has no mask rows, as declared"
+        )
+        return GateResult(
+            NAME,
+            True,
+            {
+                **dict(sorted(counts.items())),
+                "failures_total": 0,
+                "unlabelled_configs": sorted(shipped),
+            },
+            [],
+            not_applicable=reason,
+        )
     if not counts["rows"]:
         searched = f"{build_dir} or {v1_dir}" if v1_dir is not None else f"{build_dir}"
         head.append(f"no mask rows found under {searched}")

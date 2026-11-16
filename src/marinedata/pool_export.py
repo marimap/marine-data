@@ -42,7 +42,7 @@ COLUMNS: tuple[tuple[str, str], ...] = (
     ("image", IMAGE),
     ("width", "int64"),
     ("height", "int64"),
-    ("sha256", "string"),
+    ("image_sha256", "string"),
     ("licence_id", "string"),
     ("licence_tier", "string"),
     ("licence_url", "string"),
@@ -151,7 +151,7 @@ def export_row(pool_dir: Path, row: Mapping[str, Any]) -> ExportRow:
         "region": row["region"],
         "width": width,
         "height": height,
-        "sha256": sha,
+        "image_sha256": sha,
         "licence_id": row["license"],
         "licence_tier": row["tier"],
         "licence_url": row["license_url"],
@@ -259,8 +259,59 @@ def write_attribution(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     pq.write_table(pa.table({c: [r[c] for r in rows] for c in cols}), path)
 
 
+def _write_release(
+    pool_dir: Path,
+    out_dir: Path,
+    release_id: str,
+    exported: Sequence[ExportRow],
+    keep: Sequence[Mapping[str, Any]],
+    shards: Sequence[Path],
+    attr_path: Path,
+) -> None:
+    """RELEASE.json + README.md (the publish gates read them): see :mod:`.pool_release`."""
+    import pyarrow.parquet as pq
+
+    from .curate.pool_plan import load_plan
+    from .pool_release import (
+        _load_registry,
+        derive_flavour,
+        lock_sources,
+        write_readme,
+        write_release_json,
+    )
+
+    values = [e.values for e in exported]
+    licences = {v["source_id"]: v["licence_id"] for v in values}
+    flavour = derive_flavour(licences)
+    plan_file = pool_dir / "plan.yaml"
+    plan = load_plan(plan_file) if plan_file.is_file() else None
+    sources = lock_sources(values, keep, _load_registry())
+    write_release_json(
+        out_dir,
+        release_id=release_id,
+        flavour=flavour,
+        sources=sources,
+        rows=len(values),
+        plan=plan,
+    )
+    attribution: dict[str, str] = {}
+    for r in sorted(pq.read_table(attr_path).to_pylist(), key=lambda r: r["kind"] != "source"):
+        attribution.setdefault(r["source_id"], r["attribution"])
+    write_readme(
+        out_dir,
+        flavour=flavour,
+        rows=len(values),
+        shards=shards,
+        sources=sources,
+        attribution=attribution,
+    )
+
+
 def build_pool_config(
-    pool_dir: Path | str, out_dir: Path | str, cfg: PoolConfig | None = None
+    pool_dir: Path | str,
+    out_dir: Path | str,
+    cfg: PoolConfig | None = None,
+    release_id: str = "pool",
 ) -> ExportResult:
     pool_dir, out_dir = Path(pool_dir), Path(out_dir)
     cfg = cfg or load_pool_config()
@@ -299,6 +350,7 @@ def build_pool_config(
     (out_dir / "ATTRIBUTION.md").write_text(attribution_markdown(attribution))
     qc = qc_section(pool_dir, cfg) if (pool_dir / "pool-context.json").is_file() else ""
     (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path) + ("\n" + qc if qc else ""))
+    _write_release(pool_dir, out_dir, release_id, exported, keep, shards, attr_path)
     report = {
         "config": CONFIG_ID,
         "rows": len(exported),
@@ -319,7 +371,7 @@ def cmd_build_pool(args: Any) -> int:
         return 1
     out = Path(args.out) / "releases" / args.release / CONFIG_ID
     try:
-        result = build_pool_config(args.pool_dir, out)
+        result = build_pool_config(args.pool_dir, out, release_id=args.release)
     except (PoolExportError, PoolLoadError, OSError, ValueError) as exc:
         print(f"release build: {exc}", file=sys.stderr)
         return 1

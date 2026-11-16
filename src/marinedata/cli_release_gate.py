@@ -141,6 +141,8 @@ def _line(result: GateResult, path: Path) -> str:
     verdict_word = "SKIPPED" if result.skipped is not None else "PASS" if result.passed else "FAIL"
     rows = f" rows={result.counts['rows']}" if "rows" in result.counts else ""
     why = f" ({result.skipped})" if result.skipped else ""
+    if result.not_applicable:
+        verdict_word, why = "PASS(not_applicable)", f" ({result.not_applicable})"
     return f"release gate {result.name}: {verdict_word}{rows} failures={result.counts.get('failures_total', 0)}{why} -> {path}"
 
 

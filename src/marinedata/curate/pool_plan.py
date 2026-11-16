@@ -26,6 +26,7 @@ _KNOWN = {
     "low_visibility_rules",
     "cascade_off_sources",
     "p5",
+    "labels",
 }
 P5_MODES = ("gating", "informational")
 FEATURES = ("rms_contrast", "laplacian_var", "saturation_spread")  # scripts/pool_lowvis_features.py
@@ -64,6 +65,9 @@ def load_plan(path: Path) -> dict[str, Any]:
         for k in ("decided_by", "date", "reason")
     ):
         raise ValueError(f"{path}: informational p5.dropped_reef needs decided_by, date, reason")
+    labels = raw.get("labels")
+    if labels not in (None, "none"):
+        raise ValueError(f"{path}: labels takes only `none` (a declared-unlabelled pool)")
     rules = raw.get("low_visibility_rules") or {}
     if not isinstance(rules, dict) or not all(
         isinstance(r, dict)
@@ -76,6 +80,7 @@ def load_plan(path: Path) -> dict[str, Any]:
             f"{path}: low_visibility_rules: source -> {{feature: minimum}} ({FEATURES})"
         )
     return {
+        "labels": labels,
         "low_visibility_rules": {k: dict(v) for k, v in rules.items()},
         "name": str(raw.get("name", Path(path).stem)),
         "source_max_rows": dict(caps),
