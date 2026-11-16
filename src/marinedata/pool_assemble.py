@@ -58,6 +58,40 @@ def tdm_signal(policy: Mapping[str, Mapping[str, Any]], host: str | None) -> str
     return "reserved" if reserved else "none"
 
 
+def spec_host(source_id: str, specs_dir: Path | None = None) -> str | None:
+    """Host a source's tar-shard rows are downloaded from: the first ``harvest.policy_hosts`` (else
+    ``api_hosts``) entry of its ingest spec. Shard rows carry an empty ``url``, so the host cannot
+    come from the row; without this their ``tdm_signal`` would be ``unknown`` (r23)."""
+    import yaml
+
+    root = specs_dir or Path(__file__).resolve().parents[2] / "registry" / "ingest-specs"
+    path = root / f"{source_id}.yaml"
+    if not path.is_file():
+        return None
+    harvest = (yaml.safe_load(path.read_text()) or {}).get("harvest") or {}
+    hosts = harvest.get("policy_hosts") or harvest.get("api_hosts") or []
+    return str(hosts[0]) if hosts else None
+
+
+def row_host(url: str | None, source_id: str) -> str | None:
+    return urlparse(url or "").hostname or spec_host(source_id)
+
+
+def restamp_hosts(
+    rows: Sequence[Mapping[str, Any]], policy: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """New rows: a missing ``download_host`` is filled from the spec, ``tdm_signal`` recomputed.
+    Rows that already have a host are returned unchanged (immutable update)."""
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if r.get("download_host"):
+            out.append(dict(r))
+            continue
+        host = spec_host(r["source_id"])
+        out.append({**r, "download_host": host, "tdm_signal": tdm_signal(policy, host)})
+    return out
+
+
 def _num(v: object) -> float | None:
     return None if v in (None, "") else float(v)  # type: ignore[arg-type]
 
@@ -79,7 +113,7 @@ def build_rows(
         except KeyError as exc:
             raise AssembleError(f"{sid}/{iid}: not in the metadata table") from exc
         src = registry.source(sid)
-        host = urlparse(r["url"]).hostname
+        host = row_host(r["url"], sid)
         reason = r["excluded_reason"] or None
         if r["status"] != "fetched" and not reason:
             reason = "fetch_failed"

@@ -176,3 +176,18 @@ def test_cli_assemble_without_fetch_status_exits_1(tmp_path, capsys):
     )
     assert args.func(args) == 1
     assert "pool fetch" in capsys.readouterr().err
+
+
+def test_restamp_hosts_fills_shard_rows_from_spec():
+    from marinedata.pool_assemble import restamp_hosts
+
+    policy = {"huggingface.co": {"tdmrep_reserved": None}}
+    rows = [
+        {"source_id": "ncrmp-pacific-pool", "download_host": None, "tdm_signal": "unknown"},
+        {"source_id": "x", "download_host": "zenodo.org", "tdm_signal": "none"},
+    ]
+    out = restamp_hosts(rows, policy)
+    assert out[0]["download_host"] == "huggingface.co" and out[0]["tdm_signal"] == "none"
+    assert out[1] == rows[1] and rows[0]["tdm_signal"] == "unknown"
+    reserved = restamp_hosts(rows[:1], {"huggingface.co": {"tdmrep_reserved": True}})
+    assert reserved[0]["tdm_signal"] == "reserved"

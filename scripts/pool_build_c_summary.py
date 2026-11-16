@@ -25,10 +25,15 @@ def _reason(text: str) -> str:
 def summarise(pool: Path) -> list[dict]:
     selected = Counter(r["source_id"] for r in _read(pool / "selection" / "fetch-rows.parquet"))
     status = _read(pool / "fetch-status.parquet")
-    kept = Counter(
-        r["source_id"] for r in _read(pool / "pool.parquet") if r.get("status") == "retained"
+    pool_all = _read(pool / "pool.parquet")
+    # kept = no excluded_reason (r23: status is never "retained")
+    kept = Counter(r["source_id"] for r in pool_all if not r.get("excluded_reason"))
+    pool_rows = Counter(r["source_id"] for r in pool_all)
+    excl = Counter(
+        (r["source_id"], _reason(r["excluded_reason"]))
+        for r in pool_all
+        if r.get("excluded_reason")
     )
-    pool_rows = Counter(r["source_id"] for r in _read(pool / "pool.parquet"))
     per: dict[str, dict] = {}
     for s in sorted(set(selected) | {r["source_id"] for r in status}):
         rows = [r for r in status if r["source_id"] == s]
@@ -45,6 +50,7 @@ def summarise(pool: Path) -> list[dict]:
             "failed_by_reason": dict(sorted(reasons.items())),
             "pool_rows": pool_rows.get(s, 0),
             "kept": kept.get(s, 0),
+            "excluded": {k[1]: v for k, v in sorted(excl.items()) if k[0] == s},
             "bytes": sum(int(r["bytes"] or 0) for r in fetched),
         }
     return list(per.values())
@@ -61,6 +67,24 @@ def render(pool: Path, gates: Path | None, exit_codes: str) -> str:
         out.append(
             f"| {r['source']} | {r['selected']} | {r['fetched']} | {r['kept']} | {r['bytes']} |"
         )
+    total = sum(r["kept"] for r in rows) or 1
+    out += ["", "## Retained share and exclusions per source"]
+    out.append(
+        "| source | retained | share | dup | cascade | privacy_face | cap_source | cap_region |"
+    )
+    out.append("|---|---|---|---|---|---|---|---|")
+    for r in rows:
+        e = r["excluded"]
+        out.append(
+            f"| {r['source']} | {r['kept']} | {r['kept'] / total:.3f} | {e.get('dup', 0)} | "
+            f"{e.get('cascade', 0)} | {e.get('privacy_face', 0)} | {e.get('cap_source', 0)} | "
+            f"{e.get('cap_region', 0)} |"
+        )
+    regions = Counter(
+        r["region"] for r in _read(pool / "pool.parquet") if not r.get("excluded_reason")
+    )
+    out += ["", "## Retained per region", "| region | retained | share |", "|---|---|---|"]
+    out += [f"| {k} | {v} | {v / total:.3f} |" for k, v in sorted(regions.items())]
     out += ["", "## Not fetched, by reason"]
     for r in rows:
         why = ", ".join(f"{k}: {v}" for k, v in r["failed_by_reason"].items()) or "none"

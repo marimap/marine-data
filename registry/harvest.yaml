@@ -28,3 +28,10 @@ ai_crawlers:
   - ImagesiftBot
 # X-Robots-Tag tokens that reserve AI use.
 x_robots_reserve_tokens: [noai, noimageai, notrain]
+
+# TDM evidence per host (r23, read 2026-11-16 with UA marinedata/0.1; comments only, the loader rejects unknown keys).
+# huggingface.co (sweet-corals-pool, ncrmp-pacific-pool tar shards; us.aws.cdn.hf.co / cas-bridge.xethub.hf.co serve the bytes):
+#   verdict none. /.well-known/tdmrep.json -> HTTP 401 (HTML login error, no TDMRep policy; no `tdm-reservation` header on
+#   the /resolve 302 for points.csv); robots.txt -> "User-agent: *  Allow: /" (no AI/TDM group);
+#   https://huggingface.co/terms-of-service has no text-and-data-mining, scraping or AI-training prohibition
+#   (it defines "Dataset" as data used to train ML models). Per-dataset licence = CC0-1.0 (ncrmp) / CC-BY (sweet) via spec.
