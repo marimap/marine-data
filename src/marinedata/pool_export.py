@@ -28,6 +28,7 @@ from typing import Any
 from .gates.pool_config import PoolConfig, load_pool_config
 from .gates.pool_load import PoolLoadError, read_rows
 from .hf_parquet import IMAGE, ConfigSpec, ExportRow, plan_config, write_shard
+from .licence_class import licence_class_of
 from .metadata_release import _generalize
 from .pool_qc_card import qc_section
 
@@ -43,7 +44,8 @@ COLUMNS: tuple[tuple[str, str], ...] = (
     ("width", "int64"),
     ("height", "int64"),
     ("image_sha256", "string"),
-    ("licence_id", "string"),
+    ("license", "string"),
+    ("licence_class", "string"),
     ("licence_tier", "string"),
     ("licence_url", "string"),
     ("attribution", "string"),
@@ -152,7 +154,8 @@ def export_row(pool_dir: Path, row: Mapping[str, Any]) -> ExportRow:
         "width": width,
         "height": height,
         "image_sha256": sha,
-        "licence_id": row["license"],
+        "license": row["license"],
+        "licence_class": licence_class_of(row["license"]),
         "licence_tier": row["tier"],
         "licence_url": row["license_url"],
         "attribution": row["attribution"],
@@ -204,7 +207,7 @@ def attribution_rows(
             "creator": creator,
             "title": info.get("title") or first["attribution_title"],
             "year": None if kind == "source" else first.get("attribution_year"),
-            "licence_id": first["licence_id"],
+            "licence_id": first["license"],
             "licence_url": first["licence_url"],
             "url": info.get("url")
             or first["attribution_url"]
@@ -281,7 +284,7 @@ def _write_release(
     )
 
     values = [e.values for e in exported]
-    licences = {v["source_id"]: v["licence_id"] for v in values}
+    licences = {v["source_id"]: v["license"] for v in values}
     flavour = derive_flavour(licences)
     plan_file = pool_dir / "plan.yaml"
     plan = load_plan(plan_file) if plan_file.is_file() else None

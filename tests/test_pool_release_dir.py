@@ -93,3 +93,44 @@ def test_masks_declared_but_mask_rows_present_fails(tmp_path):
     result = run_masks_gate(out)
     assert not result.passed and result.not_applicable is None
     assert any("unlabelled_has_masks" in f for f in result.failures)
+
+
+def _rewrite_shard(out: Path, **column_values) -> None:
+    for shard in (out / "data" / "pretrain-pool").glob("*.parquet"):
+        table = pq.read_table(shard)
+        for name, value in column_values.items():
+            idx = table.schema.get_field_index(name)
+            table = table.set_column(idx, name, pa.array([value] * table.num_rows, pa.string()))
+        pq.write_table(table, shard)
+
+
+def test_pool_rows_are_seen_by_the_licence_gate(tmp_path):
+    from marinedata.gates.licence import run_licence_gate
+
+    out = _build(tmp_path)
+    names = pq.read_schema(next((out / "data" / "pretrain-pool").glob("*.parquet"))).names
+    assert "license" in names and "licence_class" in names and "licence_tier" in names
+    assert "licence_id" not in names
+    clean = run_licence_gate(out, registry=None, frozen={})
+    assert clean.passed, clean.failures
+    assert clean.counts["rows_checked"] == 20
+
+
+def test_pool_nc_licence_row_fails_licence_gate(tmp_path):
+    from marinedata.gates.licence import run_licence_gate
+
+    out = _build(tmp_path)
+    _rewrite_shard(out, license="CC-BY-NC-4.0")
+    result = run_licence_gate(out, registry=None, frozen={})
+    assert not result.passed
+    assert any("row_licence_outside_flavour" in f for f in result.failures)
+
+
+def test_pool_nc_licence_class_row_fails_licence_gate(tmp_path):
+    from marinedata.gates.licence import run_licence_gate
+
+    out = _build(tmp_path)
+    _rewrite_shard(out, licence_class="restricted-nc")
+    result = run_licence_gate(out, registry=None, frozen={})
+    assert not result.passed
+    assert any("row_class_outside_flavour" in f for f in result.failures)
