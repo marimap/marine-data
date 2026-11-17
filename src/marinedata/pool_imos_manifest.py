@@ -39,6 +39,15 @@ CAMPAIGNS = [
     "SolitaryIs201208",
 ]
 REGION = "GBR/Australia"  # the existing pool label (pangaea-roelfsema-pool); see the r34 report
+REGION_WA = "WA/EIO"  # eastern Indian Ocean reefs (r35): Ningaloo and Scott Reef campaigns
+WA_PREFIXES = ("Ningaloo", "ScottReef")
+
+
+def region_for_campaign(campaign: str) -> str:
+    """Ningaloo x3 and Scott Reef x3 -> ``WA/EIO``; every other campaign -> GBR/Australia."""
+    return REGION_WA if campaign.startswith(WA_PREFIXES) else REGION
+
+
 STRIDE = 20
 NAV_MAX_BYTES = 5_000_000
 CAP_BYTES = 300_000_000_000

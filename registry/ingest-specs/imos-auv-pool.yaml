@@ -21,7 +21,8 @@ params:
   prefix: IMOS/AUV/
   campaigns: [GBR200709, GBR201102, GBR201107, GBR201212, GBR201312, GBR201509, CoralSea202008, EMR202001, Ningaloo200705, Ningaloo201203, Ningaloo201709, Ningaloo201904, ScottReef200907, ScottReef201108, ScottReef201503, SolitaryIs201208]
   pool:
-    region: GBR/Australia
+    region: GBR/Australia # default; Ningaloo* and ScottReef* campaigns are WA/EIO (region_for_campaign)
+    region_overrides: {Ningaloo: WA/EIO, ScottReef: WA/EIO}
     allowed_licences: [CC-BY-4.0]
     split_group: "imos-auv/{campaign}/{dive}"
     attribution_fields: [attribution, campaign, dive]

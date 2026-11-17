@@ -1,7 +1,9 @@
-"""IMOS AUV first-wave tooling (r34): ``manifest`` (listing -> ranked manifest) and ``pilot``.
+"""IMOS AUV first-wave tooling (r34/r35): ``manifest``, ``pilot``, ``wave`` and ``select``.
 
   pool_imos_w1.py manifest OUT_DIR REPORT_TSV
   pool_imos_w1.py pilot    OUT_DIR REPORT_DIR [--n 3000]
+  pool_imos_w1.py wave     OUT_DIR [--n 40000]
+  pool_imos_w1.py select   OUT_DIR POOL_D_DIR REPORT_DIR
 
 One process, at most 4 requests/s over listing and GETs together (pool_imos_s3)."""
 
@@ -21,10 +23,10 @@ import pyarrow.parquet as pq
 from marinedata.pool_imos_manifest import (
     CAMPAIGNS,
     CAP_BYTES,
-    REGION,
     Frame,
     list_campaign,
     rank_frames,
+    region_for_campaign,
     summary_rows,
     truncate_at,
 )
@@ -32,7 +34,10 @@ from marinedata.pool_imos_s3 import S3Client
 
 
 def write_manifest(out: Path, ranked: list[Frame]) -> None:
-    rows = [{"rank": i, **asdict(f), "region": REGION} for i, f in enumerate(ranked)]
+    rows = [
+        {"rank": i, **asdict(f), "region": region_for_campaign(f.campaign)}
+        for i, f in enumerate(ranked)
+    ]
     pq.write_table(pa.Table.from_pylist(rows), out / "manifest.parquet")
 
 
@@ -223,11 +228,30 @@ if __name__ == "__main__":
     m = sub.add_parser("manifest")
     m.add_argument("out", type=Path)
     m.add_argument("report", type=Path)
+    w = sub.add_parser("wave", help="first N ranked frames + chain + pool table (r35)")
+    w.add_argument("out", type=Path)
+    w.add_argument("--n", type=int, default=40000)
+    s_ = sub.add_parser("select", help="plan-d selection, audit sample, grids, wave-summary.json")
+    s_.add_argument("out", type=Path)
+    s_.add_argument("pool_d", type=Path)
+    s_.add_argument("report_dir", type=Path)
     p = sub.add_parser("pilot")
     p.add_argument("out", type=Path)
     p.add_argument("report", type=Path)
     p.add_argument("--n", type=int, default=3000)
     a = ap.parse_args()
+    if a.cmd in {"wave", "select"}:
+        from marinedata.pool_imos_wave_run import run_select, run_wave, write_summary
+
+        repo = Path(__file__).resolve().parents[1]
+        if a.cmd == "wave":
+            print(json.dumps(run_wave(a.out, repo, a.n), indent=1, sort_keys=True))
+        else:
+            stats = json.loads((a.out / "wave/wave-stats.json").read_text())
+            sel = run_select(a.out, repo, a.pool_d, a.report_dir)
+            write_summary(a.out, stats, sel)
+            print(json.dumps(sel, indent=1, sort_keys=True))
+        sys.exit(0)
     if a.cmd == "pilot":
         sys.exit(run_pilot(a.out, a.report, a.n))
     if a.cmd == "manifest":

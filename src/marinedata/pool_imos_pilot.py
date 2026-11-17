@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from .pool_fetch_resize import DecodeFailed, ResizeSpec, check_free, resize_image
-from .pool_imos_manifest import REGION, Frame, object_url
+from .pool_imos_manifest import Frame, object_url, region_for_campaign
 from .pool_imos_s3 import S3Client
 
 SOURCE_ID = "imos-auv-pool"
@@ -36,7 +36,7 @@ def fetch_frame(client: S3Client, f: Frame, out: Path, spec: ResizeSpec) -> dict
         "id": f.key,
         "campaign": f.campaign,
         "dive": f.dive,
-        "region": REGION,
+        "region": region_for_campaign(f.campaign),
         "timestamp": f.timestamp,
         "lat": f.lat,
         "lon": f.lon,
