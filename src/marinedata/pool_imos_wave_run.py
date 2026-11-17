@@ -5,6 +5,7 @@ One process; at most 4 requests/s over every GET (pool_imos_s3)."""
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -162,7 +163,11 @@ def run_select(out: Path, repo: Path, pool_d: Path, report_dir: Path) -> dict[st
     seed = load_curation_config(None).seed
     sample = audit_sample(audit_dir, rows, SOURCE_ID, load_pool_config(), seed)
     ids = {r["image_sha256"]: r["id"] for r in rows}
-    grids = write_grids(sample, audit_dir, report_dir)
+    # tile order is seeded-random, so tile numbers do not reveal kept (first) vs dropped (last)
+    sample = sorted(
+        sample, key=lambda r: hashlib.sha256(f"{seed}:grid:{r['item_id']}".encode()).hexdigest()
+    )
+    grids = write_grids(sample, audit_dir, report_dir, ids)
     imos_sel = [r for r in sel if r["source_id"] == SOURCE_ID]
     released = [r for r in imos_sel if r["selected"]]
     plan_summary = {
