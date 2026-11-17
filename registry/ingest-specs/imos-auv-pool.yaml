@@ -9,7 +9,11 @@ access_class: open
 license: CC-BY-4.0
 licence_evidence: >-
   https://imos.org.au/conditions-of-use (fetched 2026-11-16): IMOS data licensed under Creative Commons
-  Attribution 4.0 International; robots.txt allows all; no TDM clause found (mds-pool r34; agent check).
+  Attribution 4.0 International; no TDM clause found (mds-pool r34; agent check). imos.org.au robots.txt allows
+  all; the bucket host imos-data.s3.ap-southeast-2.amazonaws.com robots.txt disallows `*` (allows only LinkChecker)
+  and is reached via the D11 documented-api route: IMOS documents bulk anonymous S3 download
+  (https://imos.org.au/wp-content/uploads/2025/01/Downloading-using-Amazon-S3-Servers-FINAL-v2.pdf, linked from
+  https://imos.org.au/direct-data-access). No X-Robots-Tag / tdm header on a sample object, tdmrep.json 404 (r41).
 attribution: >-
   Data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National
   Collaborative Research Infrastructure Strategy (NCRIS). It is operated by a consortium of institutions as an
@@ -27,6 +31,9 @@ params:
     split_group: "imos-auv/{campaign}/{dive}"
     attribution_fields: [attribution, campaign, dive]
 harvest:
-  rate_limit_rps: 4
+  route: documented-api
+  api_hosts: [imos-data.s3.ap-southeast-2.amazonaws.com]   # the only host the fetch used (fetch-status ids are bucket keys)
+  evidence_url: https://imos.org.au/wp-content/uploads/2025/01/Downloading-using-Amazon-S3-Servers-FINAL-v2.pdf
+  rate_limit_rps: 4   # above the global 1.0 ceiling: per-host override in registry/harvest.yaml (Yohan 2026-11-16 chat)
   policy_hosts: [imos-data.s3.ap-southeast-2.amazonaws.com]
   on_tdm_reserved: block-source

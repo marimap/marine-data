@@ -58,7 +58,10 @@ def route_of(args: argparse.Namespace) -> ApiRoute | None:
     if path.suffix in (".yaml", ".yml"):
         from ..ingest_source import IngestSpec
 
-        return route_from_harvest(IngestSpec.load(path).harvest)
+        cfg = load_config()
+        return route_from_harvest(
+            IngestSpec.load(path).harvest, cfg.api_route_max_rps, cfg.api_route_host_max_rps
+        )
     if not getattr(args, "route", None):
         return None
     return route_from_harvest(

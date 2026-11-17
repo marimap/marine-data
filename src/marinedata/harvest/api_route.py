@@ -6,7 +6,8 @@ or an unreadable robots.txt / tdmrep.json (WAF challenge, 403) is not a bar: the
 ``allowed-api`` and carries the evidence URL. Every reservation signal (Content-Signal
 ai-train=no, AI-crawler blocks, TDMRep, tdm/X-Robots headers or meta) still gives
 ``reserved`` (D8), and hosts outside ``api_hosts`` keep the normal
-rules. The rate stays within ``api_route_max_rps`` (1 req/s).
+rules. The rate stays within ``api_route_max_rps`` (1 req/s) unless a host has an explicit
+``api_route_host_max_rps`` override in registry/harvest.yaml (a recorded approval).
 """
 
 from __future__ import annotations
@@ -29,7 +30,9 @@ class ApiRoute:
 
 
 def route_from_harvest(
-    harvest: Mapping[str, Any] | None, max_rps: float = RATE_CAP_RPS
+    harvest: Mapping[str, Any] | None,
+    max_rps: float = RATE_CAP_RPS,
+    host_max_rps: Mapping[str, Any] | None = None,
 ) -> ApiRoute | None:
     """The route declared by a spec's ``harvest:`` block, or None. Malformed -> ValueError."""
     h = harvest or {}
@@ -44,7 +47,13 @@ def route_from_harvest(
         raise ValueError("harvest.route documented-api needs a non-empty api_hosts list")
     if not isinstance(evidence, str) or not evidence.startswith(("http://", "https://")):
         raise ValueError("harvest.route documented-api needs an http(s) evidence_url")
+    api_hosts = frozenset(str(x).lower() for x in hosts)
     rps = h.get("rate_limit_rps")
-    if rps is not None and float(rps) > max_rps:
-        raise ValueError(f"documented-api route allows at most {max_rps:g} req/s")
-    return ApiRoute(frozenset(str(x).lower() for x in hosts), evidence)
+    if rps is not None:
+        # Per-host ceiling overrides (registry/harvest.yaml `api_route_host_max_rps`) raise the
+        # ceiling for those hosts only; every host of the route must carry one that covers rps.
+        over = {str(k).lower(): float(v["max_rps"]) for k, v in (host_max_rps or {}).items()}
+        ceiling = min(over.get(x, max_rps) for x in api_hosts)
+        if float(rps) > ceiling:
+            raise ValueError(f"documented-api route allows at most {ceiling:g} req/s")
+    return ApiRoute(api_hosts, evidence)

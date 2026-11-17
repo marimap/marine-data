@@ -296,7 +296,7 @@ sources:
     licence_evidence: >-
       https://imos.org.au/conditions-of-use (fetched 2026-11-16): "IMOS data, and the majority of AODN data, is
       licensed under a Creative Commons Attribution 4.0 International License"; no AI or TDM clause on that page;
-      imos.org.au/robots.txt allows all; the bucket has no robots or terms file. The page names "the majority" of AODN
+      imos.org.au/robots.txt allows all; the bucket host robots.txt disallows `*` (LinkChecker only) and is reached via the D11 documented-api route (IMOS documents bulk anonymous S3 download, Downloading-using-Amazon-S3-Servers-FINAL-v2.pdf; r41). The page names "the majority" of AODN
       data, so the per-dataset metadata record decides; it was not re-read for the AUV collection (agent check; human
       reviewer pending).
     verification:

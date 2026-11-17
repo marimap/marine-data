@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,8 @@ class HarvestConfig:
     fetch_timeout_s: float = 20.0
     max_policy_bytes: int = 524288
     api_route_max_rps: float = 1.0  # D11: ceiling for hosts reached through a documented API
+    # Per-host ceiling overrides {host: {max_rps, note}}: an approval and its source.
+    api_route_host_max_rps: dict[str, Any] = field(default_factory=dict)
     d8_block_licensed_on_reserved: bool = True
     ai_crawlers: tuple[str, ...] = ()
     x_robots_reserve_tokens: tuple[str, ...] = ("noai", "noimageai", "notrain")
@@ -46,6 +48,11 @@ def load_config(path: Path | None = None) -> HarvestConfig:
     for key in ("ai_crawlers", "x_robots_reserve_tokens"):
         if key in raw:
             raw[key] = tuple(str(v) for v in raw[key])
+    over = raw.get("api_route_host_max_rps") or {}
+    for host, v in over.items():
+        if not isinstance(v, dict) or set(v) != {"max_rps", "note"} or float(v["max_rps"]) <= 0:
+            raise ValueError(f"api_route_host_max_rps[{host}] needs exactly max_rps (>0) and note")
+    raw["api_route_host_max_rps"] = {str(h).lower(): dict(v) for h, v in over.items()}
     return HarvestConfig(**raw)
 
 
@@ -66,8 +73,9 @@ def validate_spec_block(block: dict[str, Any]) -> list[str]:
     if "route" in block:
         from .api_route import route_from_harvest
 
+        cfg = load_config()
         try:
-            route_from_harvest(block)
+            route_from_harvest(block, cfg.api_route_max_rps, cfg.api_route_host_max_rps)
         except ValueError as exc:
             problems.append(str(exc))
     return problems

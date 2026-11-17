@@ -83,8 +83,8 @@ def install_for_spec(
         out.write_text(json.dumps([r.__dict__ for r in refusals], indent=2, sort_keys=True) + "\n")
         raise HarvestRefused(refusals)
     route_from_harvest(
-        spec.harvest, cfg.api_route_max_rps
-    )  # D11: validates the documented-api block (rate <= 1 req/s)
+        spec.harvest, cfg.api_route_max_rps, cfg.api_route_host_max_rps
+    )  # D11: validates the documented-api block (rate <= ceiling, 1 req/s unless overridden)
     rps = float(spec.harvest.get("rate_limit_rps") or cfg.default_rps)
     limiter = HostRateLimiter(
         rps,
