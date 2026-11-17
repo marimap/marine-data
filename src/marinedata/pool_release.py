@@ -150,6 +150,7 @@ def _front_matter(flavour: str, rows: int, shard_bytes: int) -> list[str]:
         f"  download_size: {shard_bytes}",
         "  splits:",
         f"  - name: {SPLIT}",
+        f"    num_bytes: {shard_bytes}",
         f"    num_examples: {rows}",
         "---",
     ]

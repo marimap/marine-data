@@ -693,6 +693,13 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
         "--pool-dir", default=None, metavar="DIR", help="(needs --configs) the fetched pool dir"
     )
     p_build.add_argument(
+        "--reuse-from",
+        default=None,
+        metavar="DIR",
+        help="(needs --configs) a previous pretrain-pool release dir: its shards are hardlinked "
+        "unchanged (sha256 checked against its lock); only rows not in it go into new shards",
+    )
+    p_build.add_argument(
         "--allow-frozen",
         action="store_true",
         help="build the frozen v1.0 (live on the Hub) again; refused without this flag",

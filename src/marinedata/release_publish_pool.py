@@ -259,14 +259,20 @@ def run(args) -> int:
             ]
             on_hub = [f for f in local if f in hub_files]
             hub_sha = hub_data_sha256(api, repo, parent, on_hub) if on_hub else {}
-            raise PoolPublishRefused(
-                [f"{CONFIG_ID} is on the Hub: the extend-mode card/croissant refresh is not built"]
-            )
-        readme = merged_readme(hub_readme, folder, release_dir, tag, required)
         hub_croissant = Path(
             hf_hub_download(repo, ROOT_CROISSANT, repo_type="dataset", revision=parent)
         ).read_text()
-        croissant = merged_croissant(hub_croissant, folder, hub_readme, tag)
+        if extend:
+            from .release_publish_pool_extend import extend_croissant_text, extend_readme
+
+            try:
+                readme = extend_readme(hub_readme, folder, release_dir, tag, required)
+                croissant = extend_croissant_text(hub_croissant, folder, hub_readme, tag)
+            except CardMergeError as exc:
+                raise PoolPublishRefused([f"extend refresh: {exc}"]) from exc
+        else:
+            readme = merged_readme(hub_readme, folder, release_dir, tag, required)
+            croissant = merged_croissant(hub_croissant, folder, hub_readme, tag)
         ops = plan_ops(folder, release_dir, hub_files, readme, croissant, hub_sha)
         if extend:
             assert_extend(ops, _refuse)
@@ -306,7 +312,7 @@ def run(args) -> int:
     try:
         commit = api.create_commit(
             repo, operations, repo_type="dataset", parent_commit=parent,
-            commit_message=f"Add {CONFIG_ID} config ({tag})",
+            commit_message=f"{'Extend' if extend else 'Add'} {CONFIG_ID} config ({tag})",
         )  # fmt: skip
         sha = commit.oid
         api.create_tag(

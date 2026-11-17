@@ -30,6 +30,7 @@ from .gates.pool_load import PoolLoadError, read_rows
 from .hf_parquet import IMAGE, ConfigSpec, ExportRow, plan_config, write_shard
 from .licence_class import licence_class_of
 from .metadata_release import _generalize
+from .pool_export_reuse import PoolReuseError
 from .pool_qc_card import qc_section
 
 CONFIG_ID = "pretrain-pool"
@@ -325,12 +326,28 @@ def _write_release(
     )
 
 
+def _write_sources(
+    out_dir: Path, release_id: str, exported: Sequence[ExportRow], keep: Sequence[Mapping[str, Any]]
+) -> None:
+    """``data/sources/train-<tag>-00000-of-00001.parquet``: the pool sources (extend mode)."""
+    from .pool_export_reuse import release_tag
+    from .pool_release import _load_registry, lock_sources
+    from .pool_sources_table import sources_table_rows, write_sources_table
+
+    registry, values = _load_registry(), [e.values for e in exported]
+    rows = sources_table_rows(registry, values, lock_sources(values, keep, registry))
+    write_sources_table(out_dir, release_tag(release_id), rows)
+
+
 def build_pool_config(
     pool_dir: Path | str,
     out_dir: Path | str,
     cfg: PoolConfig | None = None,
     release_id: str = "pool",
+    reuse_dir: Path | str | None = None,
 ) -> ExportResult:
+    """Export the selected rows. With ``reuse_dir`` (a previous release dir) the previous shards
+    are hardlinked unchanged and only the new rows are exported (see :mod:`.pool_export_reuse`)."""
     pool_dir, out_dir = Path(pool_dir), Path(out_dir)
     cfg = cfg or load_pool_config()
     rows = read_rows(pool_dir)
@@ -345,7 +362,23 @@ def build_pool_config(
             keep.append(r)
     if not keep:
         raise PoolExportError("no selected rows to export")
-    exported = [export_row(pool_dir, r) for r in sorted(keep, key=lambda r: r["image_sha256"])]
+    prev = None
+    todo = keep
+    if reuse_dir is not None:
+        from .pool_export_reuse import load_previous, split_selection
+
+        prev = load_previous(reuse_dir)
+        todo = split_selection(keep, prev)
+        if not todo:
+            raise PoolExportError(
+                "reuse build: the selection has no row beyond the previous release"
+            )
+    fresh = [export_row(pool_dir, r) for r in sorted(todo, key=lambda r: r["image_sha256"])]
+    exported = (
+        fresh
+        if prev is None
+        else sorted([*prev.rows, *fresh], key=lambda e: e.values["image_sha256"])
+    )
     infos: dict[str, dict[str, Any]] = {}
     for r in keep:
         infos.setdefault(
@@ -357,10 +390,16 @@ def build_pool_config(
             },
         )
     attribution = attribution_rows(exported, infos)
-    plans = plan_config(SPEC, {SPLIT: exported})
+    plans = [(p.name, p) for p in plan_config(SPEC, {SPLIT: fresh})]
     shards = []
-    for plan in plans:
-        path = out_dir / plan.name  # plan.name is already data/pretrain-pool/<shard>
+    if prev is not None:
+        from .pool_export_reuse import link_previous, release_tag, rename_new
+
+        shards = link_previous(prev, out_dir)
+        tag = release_tag(release_id)
+        plans = rename_new([p for _n, p in plans], tag, list(prev.shards))
+    for name, plan in plans:
+        path = out_dir / name  # the name is already data/pretrain-pool/<shard>
         write_shard(path, SPEC, plan.rows)
         shards.append(path)
     attr_path = out_dir / "ATTRIBUTION.parquet"
@@ -369,6 +408,8 @@ def build_pool_config(
     qc = qc_section(pool_dir, cfg) if (pool_dir / "pool-context.json").is_file() else ""
     (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path) + ("\n" + qc if qc else ""))
     _write_release(pool_dir, out_dir, release_id, exported, keep, shards, attr_path)
+    if prev is not None:
+        _write_sources(out_dir, release_id, exported, keep)
     report = {
         "config": CONFIG_ID,
         "rows": len(exported),
@@ -376,6 +417,10 @@ def build_pool_config(
         "skipped": dict(sorted(skipped.items())),
         "sources": len({a["source_id"] for a in attribution}),
     }
+    if prev is not None:
+        report["reused_shards"] = sorted(prev.shards)
+        report["new_shards"] = sorted(Path(n).name for n, _p in plans)
+        report["new_rows"] = len(fresh)
     (out_dir / "POOL_EXPORT.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return ExportResult(out_dir, len(exported), tuple(shards), attr_path, dict(skipped))
 
@@ -389,8 +434,13 @@ def cmd_build_pool(args: Any) -> int:
         return 1
     out = Path(args.out) / "releases" / args.release / CONFIG_ID
     try:
-        result = build_pool_config(args.pool_dir, out, release_id=args.release)
-    except (PoolExportError, PoolLoadError, OSError, ValueError) as exc:
+        result = build_pool_config(
+            args.pool_dir,
+            out,
+            release_id=args.release,
+            reuse_dir=getattr(args, "reuse_from", None),
+        )
+    except (PoolExportError, PoolLoadError, PoolReuseError, OSError, ValueError) as exc:
         print(f"release build: {exc}", file=sys.stderr)
         return 1
     print(
