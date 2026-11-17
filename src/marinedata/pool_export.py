@@ -332,11 +332,16 @@ def _write_sources(
     """``data/sources/train-<tag>-00000-of-00001.parquet``: the pool sources (extend mode)."""
     from .pool_export_reuse import release_tag
     from .pool_release import _load_registry, lock_sources
-    from .pool_sources_table import sources_table_rows, write_sources_table
+    from .pool_sources_table import (
+        declare_sources_config,
+        sources_table_rows,
+        write_sources_table,
+    )
 
     registry, values = _load_registry(), [e.values for e in exported]
     rows = sources_table_rows(registry, values, lock_sources(values, keep, registry))
     write_sources_table(out_dir, release_tag(release_id), rows)
+    declare_sources_config(out_dir, len(rows))
 
 
 def build_pool_config(

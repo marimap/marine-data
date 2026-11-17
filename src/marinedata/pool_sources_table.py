@@ -33,3 +33,37 @@ def write_sources_table(out_dir: Path, tag: str, rows: Sequence[Mapping[str, Any
     path = out_dir / "data" / "sources" / f"train-{tag}-00000-of-00001.parquet"
     write_shard(path, spec, [_as_row(spec, r) for r in rows])
     return path
+
+
+def declare_sources_config(out_dir: Path, n_rows: int) -> None:
+    """Extend mode: list the ``sources`` config in the local ``RELEASE.json`` (unlabelled, no masks)
+    and in the local README's ``configs:`` / ``dataset_info:``, so the release gates see the
+    ``data/sources/`` folder as a declared config. Idempotent; the Hub card is merged separately."""
+    import json
+
+    out_dir = Path(out_dir)
+    rel_path = out_dir / "RELEASE.json"
+    rel = json.loads(rel_path.read_text())
+    rel = {
+        **rel,
+        "configs": {**rel["configs"], "sources": {"train": n_rows}},
+        "unlabelled_configs": {
+            **rel.get("unlabelled_configs", {}),
+            "sources": {"labels": "none", "declared_by": "extend-mode sources table"},
+        },
+    }
+    rel_path.write_text(json.dumps(rel, indent=2, sort_keys=True) + "\n")
+    card_path = out_dir / "README.md"
+    card = card_path.read_text()
+    if "- config_name: sources\n" in card:
+        return
+    cfg = (
+        "- config_name: sources\n  data_files:\n  - split: train\n"
+        "    path: data/sources/train-*.parquet\n"
+    )
+    info = f"- config_name: sources\n  splits:\n  - name: train\n    num_examples: {n_rows}\n"
+    head, sep, tail = card.partition("dataset_info:\n")
+    if not sep:
+        raise ValueError("README.md has no dataset_info block")
+    body, sep2, rest = tail.partition("\n---\n")
+    card_path.write_text(head + cfg + sep + body.rstrip("\n") + "\n" + info + sep2 + rest)
