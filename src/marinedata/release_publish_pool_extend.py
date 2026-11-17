@@ -35,6 +35,27 @@ def registry_citations(ids: Sequence[str], registry=None) -> dict[str, str]:
     return out
 
 
+SPECS_DIR = Path(__file__).resolve().parents[2] / "registry" / "ingest-specs"
+
+
+def with_attributions(
+    ids: Sequence[str], cites: dict[str, str], specs_dir: Path | None = None
+) -> dict[str, str]:
+    """The registry citation plus the ingest spec's ``attribution`` (the provider's required
+    acknowledgement, e.g. IMOS/NCRIS) for each source; a source with neither is left out."""
+    import yaml
+
+    out = dict(cites)
+    for sid in ids:
+        f = (specs_dir or SPECS_DIR) / f"{sid}.yaml"
+        if not f.is_file():
+            continue
+        attr = " ".join(str((yaml.safe_load(f.read_text()) or {}).get("attribution") or "").split())
+        if attr and attr not in out.get(sid, ""):
+            out[sid] = f"{out[sid]} {attr}".strip() if sid in out else attr
+    return out
+
+
 def _sources_file(folder: Path) -> tuple[str | None, int]:
     import pyarrow.parquet as pq
 
@@ -54,7 +75,7 @@ def extend_readme(
     section = (folder / "CARD_SECTION.md").read_text()
     ids = list(pool_sources(section))
     _, have = _licensing_table_end(hub_readme.split("\n"))
-    cites = registry_citations(ids, registry)
+    cites = with_attributions(ids, registry_citations(ids, registry))
     ack = {s: c for s, c in cites.items() if s not in have}
     sources_file, n = _sources_file(folder)
     return extend_card(

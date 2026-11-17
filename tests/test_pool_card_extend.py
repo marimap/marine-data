@@ -299,3 +299,33 @@ def test_extend_readme_and_croissant_text_from_a_release_folder(tmp_path) -> Non
     text = extend_croissant_text(json.dumps(root), tmp_path, HUB, "v1.4.0", "2026-11-20")
     assert json.loads(text)["version"] == "1.4.0" and text.endswith("\n")
     assert "built from 21 source(s)" in text
+
+
+def test_attribution_from_the_ingest_spec_joins_the_citation(tmp_path) -> None:
+    from marinedata.release_publish_pool_extend import with_attributions
+
+    (tmp_path / "a.yaml").write_text(
+        "attribution: >-\n  Data was sourced from X -\n  enabled by Y.\n"
+    )
+    (tmp_path / "b.yaml").write_text("attribution: cite b\n")
+    out = with_attributions(["a", "b", "c"], {"a": "A cite.", "b": "cite b"}, tmp_path)
+    assert out == {"a": "A cite. Data was sourced from X - enabled by Y.", "b": "cite b"}
+
+
+def test_version_row_after_a_previous_extension_has_no_built_date() -> None:
+    hub = HUB.replace(", built 2026-11-15", "")
+    out = _card(hub=hub)
+    assert "| Current version | v1.4.0, published 2026-11-20 |" in out
+
+
+def test_local_readme_sources_entry_does_not_duplicate_the_hub_entry() -> None:
+    pool = POOL_README.replace(
+        "dataset_info:\n",
+        "- config_name: sources\n  data_files:\n  - split: train\n"
+        "    path: data/sources/train-*.parquet\ndataset_info:\n",
+    ).replace(
+        "---\nbody",
+        "- config_name: sources\n  splits:\n  - name: train\n    num_examples: 5\n---\nbody",
+    )
+    out = _card(pool_readme=pool)
+    assert out.count("- config_name: sources") == HUB.count("- config_name: sources")

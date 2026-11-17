@@ -22,7 +22,7 @@ _SENTENCE = re.compile(r"The data ships as \d+ streamable Parquet configurations
 _RELEASE = re.compile(r"The current release is v[\d.]+ \(published [\d-]+\)")
 _COUNT_ROW = re.compile(r"^\| Configurations \| \d+ \(", re.MULTILINE)
 _VERSION_ROW = re.compile(
-    r"^\| Current version \| v[\d.]+, built [\d-]+, published [\d-]+ \|$", re.M
+    r"^\| Current version \| v[\d.]+(?:, built [\d-]+)?, published [\d-]+ \|$", re.M
 )
 
 

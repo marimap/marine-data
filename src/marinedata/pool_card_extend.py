@@ -44,6 +44,9 @@ def _entry(lines: list[str], lo: int, hi: int, name: str) -> tuple[int, int]:
 def replace_front_matter(hub: str, pool_readme: str) -> str:
     """The pool's ``configs:`` and ``dataset_info:`` entries replaced by the pool README's."""
     configs, info = pool_blocks(pool_readme)
+    # The local README also declares the `sources` config (the build gates need it); the Hub
+    # already has that entry, so only the pool's own entries are taken over.
+    configs, info = (b[slice(*_entry(b, 0, len(b), CONFIG_ID))] for b in (configs, info))
     fm, end = front_matter(hub)
     lines = hub.split("\n")
     d = 1 + fm.index("dataset_info:")
