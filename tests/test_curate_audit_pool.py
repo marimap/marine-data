@@ -320,3 +320,37 @@ def test_ingest_records_maintainer_not_the_reviewer_name(tmp_path):
     assert res["reviewer"] == "maintainer" and len(res["original_sheet_sha256"]) == 1
     stored = (pool / "audits" / f"{source}.tsv").read_text()
     assert "\tT\t" not in stored and "\tmaintainer\t" in stored
+
+
+def test_cli_dropped_reef_mode_flag(tmp_path, monkeypatch):
+    import argparse
+
+    p = argparse.ArgumentParser()
+    add_curate_subparser(p.add_subparsers())
+    base = ["curate", "audit-ingest", "a.tsv", "--pool-dir", "x"]
+    assert p.parse_args(base).dropped_reef_mode == "gating"
+    assert p.parse_args([*base, "--dropped-reef-mode", "informational"]).dropped_reef_mode == (
+        "informational"
+    )
+    with pytest.raises(SystemExit):
+        p.parse_args([*base, "--dropped-reef-mode", "nope"])
+
+
+@pytest.mark.parametrize(("mode", "code"), [("gating", 1), ("informational", 0)])
+def test_cli_audit_ingest_dropped_reef_mode_end_to_end(tmp_path, monkeypatch, mode, code):
+    import argparse
+
+    monkeypatch.setattr("marinedata.gates.pool_config.load_pool_config", lambda _p=None: CFG)
+    pool = _pool(tmp_path)
+    sheet = _fill(tmp_path, pool, tmp_path / "s.tsv", dropped="reef")
+    p = argparse.ArgumentParser()
+    add_curate_subparser(p.add_subparsers())
+    args = p.parse_args(
+        [
+            *["curate", "audit-ingest", str(sheet), "--pool-dir", str(pool)],
+            *["--seed", str(SEED), "--dropped-reef-mode", mode],
+        ]
+    )
+    assert args.func(args) == code
+    ctx = json.loads((pool / "pool-context.json").read_text())
+    assert ctx["audits"]["src-a"]["dropped_reef_mode"] == mode

@@ -115,7 +115,13 @@ def _cmd_audit_ingest(args: argparse.Namespace) -> int:
     cfg = load_curation_config(args.config)
     seed = args.seed if args.seed is not None else cfg.seed
     try:
-        source, res = ingest(args.tsv, args.pool_dir, load_pool_config(args.pool_config), seed)
+        source, res = ingest(
+            args.tsv,
+            args.pool_dir,
+            load_pool_config(args.pool_config),
+            seed,
+            dropped_reef_mode=args.dropped_reef_mode,
+        )
     except AuditSheetError as exc:
         print(f"curate audit-ingest: refused: {exc}", file=sys.stderr)
         return 1
@@ -198,4 +204,11 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--pool-dir", type=Path, required=True)
     q.add_argument("--seed", type=int)
     q.add_argument("--pool-config", type=Path, help="pool.yaml (default: registry/pool.yaml)")
+    q.add_argument(
+        "--dropped-reef-mode",
+        choices=("gating", "informational"),
+        default="gating",
+        help="dropped-reef rate fails the audit (gating, default) or is only reported "
+        "(informational: the plan's p5 setting)",
+    )
     q.set_defaults(func=_guard(_cmd_audit_ingest))

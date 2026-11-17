@@ -11,11 +11,14 @@ Hub repo as it is now, and :func:`assert_additive` refuses it unless every opera
 * the ``modify`` of the root ``croissant.json`` (the pool record is merged into the CURRENT Hub
   record, additions only, checked by :func:`marinedata.pool_card_fixup.croissant_is_additive`).
 
-A delete, a modify of any other file, or an add elsewhere stops the publish. The pool's own record
-is also added as ``provenance/pretrain-pool/croissant.json``. ``--go`` makes ONE commit pinned
-to the parent sha it read (a moved main fails the commit), then tags that commit. The gates are
-the same fail-closed set as for a full release (:func:`marinedata.gates.publish_verdict`:
-REQUIRED + FAIL_CLOSED + the file's own list)."""
+A delete, a modify of any other file, or an add elsewhere stops the publish. When the config is
+already on the Hub the publish runs in EXTEND mode (:mod:`marinedata.release_publish_extend`):
+new data shards and ``data/sources/*.parquet`` are adds, ``provenance/<config>/`` files may be
+modified, a data file already on the Hub is kept only if its sha256 matches (never re-uploaded). The
+pool's own record is also added as ``provenance/pretrain-pool/croissant.json``. ``--go`` makes
+ONE commit pinned to the parent sha it read (a moved main fails the commit), then tags that
+commit. The gates are the same fail-closed set as for a full release
+(:func:`marinedata.gates.publish_verdict`: REQUIRED + FAIL_CLOSED + the file's own list)."""
 
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ import difflib
 import json
 import os
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,9 +39,11 @@ from .pool_card_totals import bump_croissant, new_source_count, update_card_tota
 from .pool_lock import pool_lock_problems
 from .release_lock import LOCK_FILE
 from .release_provenance import _scrub
+from .release_publish_extend import assert_extend, hub_data_sha256, is_extend, keep_identical
 
 DATA_PREFIX = f"data/{CONFIG_ID}/"
 PROVENANCE_PREFIX = f"provenance/{CONFIG_ID}/"
+SOURCES_PREFIX = "data/sources/"
 README = "README.md"
 ROOT_CROISSANT = "croissant.json"
 PROVENANCE_FILES = (
@@ -90,6 +96,10 @@ def assert_additive(ops: list[Op]) -> None:
         raise PoolPublishRefused([f"not additive: {line}" for line in bad])
 
 
+def _refuse(problems: list[str]) -> None:
+    raise PoolPublishRefused(problems)
+
+
 def public_release(release: dict, lock: dict) -> dict:
     """RELEASE.json for the Hub: build facts and the sources in the lock; no paths, no evidence."""
     out = {k: release[k] for k in PUBLIC_KEYS if k in release}
@@ -103,6 +113,7 @@ def plan_ops(
     hub_files: set[str],
     readme: str,
     croissant: str | None = None,
+    hub_sha: Mapping[str, str] | None = None,
 ) -> list[Op]:
     """Every operation of the publish, classified against the files the Hub has now."""
     release = json.loads((release_dir / "RELEASE.json").read_text())
@@ -118,13 +129,21 @@ def plan_ops(
         if not src.is_file():
             raise PoolPublishRefused([f"{src} is missing: run the gates / croissant first"])
         files.append((f"{PROVENANCE_PREFIX}{name}", src, None))
+    if hub_sha is not None:  # extend mode: the new rows of other tables (data/sources/*.parquet)
+        files += [
+            (f"{SOURCES_PREFIX}{p.name}", p, None)
+            for p in sorted((folder / "data" / "sources").glob("*.parquet"))
+        ]
     files.append((README, None, readme.encode()))
     if croissant is not None:
         files.append((ROOT_CROISSANT, None, croissant.encode()))
     ops = []
     for path, src, content in files:
         size = src.stat().st_size if src else len(content or b"")
-        ops.append(Op(path, "modify" if path in hub_files else "add", size, src, content))
+        kind = "modify" if path in hub_files else "add"
+        if hub_sha is not None and path.startswith(DATA_PREFIX) and src is not None:
+            kind = keep_identical(path, src, kind, hub_sha)
+        ops.append(Op(path, kind, size, src, content))
     return sorted(ops, key=lambda o: o.path)
 
 
@@ -232,13 +251,27 @@ def run(args) -> int:
         hub_readme = Path(
             hf_hub_download(repo, README, repo_type="dataset", revision=parent)
         ).read_text()
+        extend = is_extend(hub_files)
+        hub_sha = None
+        if extend:
+            local = [
+                f"{DATA_PREFIX}{p.name}" for p in (folder / "data" / CONFIG_ID).glob("*.parquet")
+            ]
+            on_hub = [f for f in local if f in hub_files]
+            hub_sha = hub_data_sha256(api, repo, parent, on_hub) if on_hub else {}
+            raise PoolPublishRefused(
+                [f"{CONFIG_ID} is on the Hub: the extend-mode card/croissant refresh is not built"]
+            )
         readme = merged_readme(hub_readme, folder, release_dir, tag, required)
         hub_croissant = Path(
             hf_hub_download(repo, ROOT_CROISSANT, repo_type="dataset", revision=parent)
         ).read_text()
         croissant = merged_croissant(hub_croissant, folder, hub_readme, tag)
-        ops = plan_ops(folder, release_dir, hub_files, readme, croissant)
-        assert_additive(ops)
+        ops = plan_ops(folder, release_dir, hub_files, readme, croissant, hub_sha)
+        if extend:
+            assert_extend(ops, _refuse)
+        else:
+            assert_additive(ops)
         if tag in {r.name for r in api.list_repo_refs(repo, repo_type="dataset").tags}:
             raise PoolPublishRefused([f"tag {tag} already exists on {repo}"])
     except (PoolPublishRefused, OSError, ValueError) as exc:
@@ -249,6 +282,8 @@ def run(args) -> int:
         Path(args.ops_out).write_text(render_tsv(ops))
     if getattr(args, "readme_diff_out", None):
         Path(args.readme_diff_out).write_text(readme_diff(hub_readme, readme))
+    kept = [o for o in ops if o.kind == "keep"]
+    ops = [o for o in ops if o.kind != "keep"] if args.go else ops
     adds = [o for o in ops if o.kind == "add"]
     print(
         f"release publish (pool): {'UPLOAD (--go)' if args.go else 'DRY RUN (add --go to upload)'}"
@@ -256,7 +291,7 @@ def run(args) -> int:
     print(f"  repo {repo}, parent {parent}, tag {tag}, gates {len(required)} required, all passed")
     print(
         f"  adds {len(adds)} ({sum(o.nbytes for o in adds):,} bytes), "
-        f"modifies {len(ops) - len(adds)} (README.md, croissant.json)"
+        f"modifies {len(ops) - len(adds) - len(kept)}, kept (identical on the Hub) {len(kept)}"
     )
     if not args.go:
         return 0
@@ -264,7 +299,9 @@ def run(args) -> int:
         print("release publish: refused: no Hugging Face login or HF_TOKEN", file=sys.stderr)
         return 1
     operations = [
-        CommitOperationAdd(o.path, o.content if o.source is None else str(o.source)) for o in ops
+        CommitOperationAdd(o.path, o.content if o.source is None else str(o.source))
+        for o in ops
+        if o.kind != "keep"
     ]
     try:
         commit = api.create_commit(
