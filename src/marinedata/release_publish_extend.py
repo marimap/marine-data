@@ -48,7 +48,7 @@ def keep_identical(path: str, src: Path, kind: str, hub_sha: Mapping[str, str]) 
 def hub_data_sha256(api, repo: str, revision: str, paths: Iterable[str]) -> dict[str, str]:
     """``{path: lfs sha256}`` of the Hub files (no entry when the Hub has no LFS hash)."""
     out: dict[str, str] = {}
-    infos = api.get_paths_info(list(paths), repo_id=repo, repo_type="dataset", revision=revision)
+    infos = api.get_paths_info(repo, list(paths), repo_type="dataset", revision=revision)
     for info in infos:
         lfs = getattr(info, "lfs", None)
         sha = getattr(lfs, "sha256", None) if lfs is not None else None

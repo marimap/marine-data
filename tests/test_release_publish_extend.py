@@ -97,7 +97,12 @@ def test_hub_data_sha256_reads_lfs_hashes_and_skips_files_without_one() -> None:
         SimpleNamespace(path="a", lfs=SimpleNamespace(sha256="h1")),
         SimpleNamespace(path="b", lfs=None),
     ]
-    api = SimpleNamespace(get_paths_info=lambda *a, **k: infos)
+
+    def get_paths_info(repo_id, paths, *, repo_type, revision):  # HfApi's signature
+        assert isinstance(repo_id, str) and paths == ["a", "b"] and revision == "sha"
+        return infos
+
+    api = SimpleNamespace(get_paths_info=get_paths_info)
     assert hub_data_sha256(api, "r/m", "sha", ["a", "b"]) == {"a": "h1"}
 
 
