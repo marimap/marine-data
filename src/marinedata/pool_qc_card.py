@@ -49,6 +49,48 @@ def _p5_table(audits: Mapping[str, Any], excluded: Mapping[str, str]) -> list[st
     return lines
 
 
+def _reef(audit: Mapping[str, Any]) -> int:
+    return round(float(audit.get("precision") or 0) * int(audit.get("n_kept_decided") or 0))
+
+
+def _lowvis_paragraphs(pool: Path, plan: Mapping[str, Any], audits: Mapping[str, Any]) -> list[str]:
+    """One fitted-rule paragraph (from ``lowvis-rule.json``) plus one sentence for every other
+    source that reuses the same thresholds unchanged. The fitted source is ``lv["source"]``, or
+    the only rule of the plan for a file written before that key existed."""
+    rules: Mapping[str, Mapping[str, float]] = plan.get("low_visibility_rules", {})
+    lv_file = pool / "lowvis-rule.json"
+    if not rules or not lv_file.is_file():
+        return []
+    lv = json.loads(lv_file.read_text())
+    fitted = lv.get("source") or (next(iter(rules)) if len(rules) == 1 else None)
+    if fitted not in rules:
+        return []
+    ev, fit, base = lv["eval"], lv["fit"], lv["no_filter"]["eval"]
+    feats = " and ".join(f"{k} >= {v:.4g}" for k, v in sorted(rules[fitted].items()))
+    out = [
+        f"**Low-visibility rule ({fitted}).** Rows are excluded `low_visibility` unless "
+        f"{feats}. Fitted on a seeded by-session fit/eval split (seed {lv['seed']}; "
+        f"{lv['items']['fit']} fit / {lv['items']['eval']} eval items). Fit half: "
+        f"{fit['kept']} kept, reef/decided {_fmt(fit['reef_decided'])}, unsure "
+        f"{fit['unsure_share']:.1%}. Eval half: {ev['kept']} kept, reef/decided "
+        f"{_fmt(ev['reef_decided'])}, unsure {ev['unsure_share']:.1%} (without the rule: "
+        f"{base['kept']} kept, unsure {base['unsure_share']:.1%}).",
+        "",
+    ]
+    reused = [s for s, r in sorted(rules.items()) if s != fitted and dict(r) == dict(rules[fitted])]
+    for source in reused:
+        a = audits.get(source, {})
+        out += [
+            f"{plan.get('name', 'The plan')} applies the same rule unchanged (not refitted) to "
+            f"`{source}`, whose P5 audit "
+            f"{'passed' if a.get('verdict') == 'PASS' else 'did not pass'} (kept-precision "
+            f"{_fmt(a.get('precision'))}, {_reef(a)}/{a.get('n_kept_decided')} "
+            "decided).",
+            "",
+        ]
+    return out
+
+
 def qc_section(pool_dir: Path | str, cfg: PoolConfig, plan_path: Path | str | None = None) -> str:
     pool = Path(pool_dir)
     ctx = json.loads((pool / "pool-context.json").read_text())
@@ -93,23 +135,7 @@ def qc_section(pool_dir: Path | str, cfg: PoolConfig, plan_path: Path | str | No
             "(here: Caribbean).",
             "",
         ]
-    lv_file = pool / "lowvis-rule.json"
-    for source, rule in sorted(plan.get("low_visibility_rules", {}).items()):
-        if not lv_file.is_file():
-            continue
-        lv = json.loads(lv_file.read_text())
-        ev, fit, base = lv["eval"], lv["fit"], lv["no_filter"]["eval"]
-        feats = " and ".join(f"{k} >= {v:.4g}" for k, v in sorted(rule.items()))
-        out += [
-            f"**Low-visibility rule ({source}).** Rows are excluded `low_visibility` unless "
-            f"{feats}. Fitted on a seeded by-session fit/eval split (seed {lv['seed']}; "
-            f"{lv['items']['fit']} fit / {lv['items']['eval']} eval items). Fit half: "
-            f"{fit['kept']} kept, reef/decided {_fmt(fit['reef_decided'])}, unsure "
-            f"{fit['unsure_share']:.1%}. Eval half: {ev['kept']} kept, reef/decided "
-            f"{_fmt(ev['reef_decided'])}, unsure {ev['unsure_share']:.1%} (without the rule: "
-            f"{base['kept']} kept, unsure {base['unsure_share']:.1%}).",
-            "",
-        ]
+    out += _lowvis_paragraphs(pool, plan, audits)
     off = sorted(plan.get("cascade_off_sources", {}))
     out += [
         "**Cascade and privacy.** The blurry / near_empty cascade is off for "

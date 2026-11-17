@@ -118,6 +118,7 @@ def main() -> int:
         res["eval_meets_bar"] = ok(res["eval"], a.min_reef, a.max_unsure)
     # fit curve of the best single feature, for the report
     res["curve_fit"] = [dict(rule=r, **s) for r, s in curve if len(r) == 1 and s["kept"] > 0][::6]
+    res["source"] = "seatizen-sessions"  # the source the rule was fitted on
     (a.pool / "lowvis-rule.json").write_text(
         json.dumps(res, indent=1, sort_keys=True, default=float)
     )

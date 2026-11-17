@@ -246,7 +246,7 @@ def card_section(attribution_parquet: Path) -> str:
 
     rows = pq.read_table(attribution_parquet).to_pylist()
     sources = sorted({r["source_id"] for r in rows})
-    n_records = sum(1 for r in rows if r["kind"] == "record")
+    n_records = len(rows)  # every row of ATTRIBUTION.parquet: a DOI record or a source entry
     head = (
         "## Attribution (pretrain-pool)\n\n"
         f"Every image keeps its creator, licence and upstream record. {len(sources)} source(s), "
