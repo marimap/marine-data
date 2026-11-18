@@ -128,7 +128,7 @@ def test_prune_deletes_only_files_whose_bytes_are_in_the_shard(tmp_path):
     shas = pa.array([rows[0]["image_sha256"], rows[1]["image_sha256"]])
     pq.write_table(pa.table({"image_sha256": shas, "image": img}), shards / "s.parquet")
     got = prune_exported_images(pool, [("w2", tr)], shards)
-    assert got == {"deleted": 1, "kept_mismatch_or_missing": 1}
+    assert got == {"deleted": 1, "kept_mismatch_or_missing": 1, "refused_outside": 0}
     assert not (tr / "images/a/1.jpg").exists()
     assert (tr / "images/a/2.jpg").exists() and (tr / "images/a/3.jpg").exists()
 
@@ -150,5 +150,101 @@ def test_prune_skips_tables_without_an_image_column_and_keeps_unverified_files(t
         shards / "sources" / "t.parquet",
     )
     got = prune_exported_images(pool, [("w2", tr)], shards)
-    assert got == {"deleted": 0, "kept_mismatch_or_missing": 0}
+    assert got == {"deleted": 0, "kept_mismatch_or_missing": 0, "refused_outside": 0}
     assert (tr / "images/a/1.jpg").exists()
+
+
+def _pool_dir(d, rows, privacy=True):
+    rows = [{**r, "image_path": f"images/{r['source_id']}/{r['id']}.jpg"} for r in rows]
+    _write_pool(d, rows)
+    (d / "images").mkdir()
+    if privacy:
+        pq.write_table(
+            pa.table({"image_sha256": [r["image_sha256"] for r in rows]}), d / "privacy.parquet"
+        )
+    return rows
+
+
+def test_held_back_row_is_readmitted_when_a_later_tranche_makes_room(tmp_path):
+    cfg = PoolConfig()
+    pins = [
+        *(_row("a", "R1", i) for i in range(20)),
+        *(_row("b", "R2", i) for i in range(20)),
+        *(_row("c", "R3", i) for i in range(20)),
+    ]
+    held = [_row("a", "R1", i, ALLOT_SOURCE) for i in range(100, 130)]
+    base = tmp_path / "base"
+    _pool_dir(base, [*pins, *held])
+    (base / "eval-emb.npy").write_bytes(b"")
+    (base / "pool-context.json").write_text('{"dedup_run": {}}')
+    tr = tmp_path / "tb"
+    _pool_dir(tr, [_row("b", "R2", i) for i in range(200, 220)])  # tranche B grows the pool
+    merge_pool(base, [("tb", tr)], tmp_path / "out", cfg=cfg)
+    got = pq.read_table(tmp_path / "out" / "pool.parquet").to_pylist()
+    kept = [r for r in got if retained(r)]
+    pin_shas = {r["image_sha256"] for r in pins}
+    assert pin_shas <= {r["image_sha256"] for r in kept}  # pinned untouched
+    again = [r for r in kept if r["id"] in {h["id"] for h in held}]
+    assert again, "a held-back row of an earlier tranche must be re-admitted"
+    assert len(np.load(tmp_path / "out" / "pool-emb.npy")) == len(got)
+    n_a = sum(r["source_id"] == "a" for r in kept)
+    assert n_a <= int(cfg.max_source_share * len(kept) + 1e-9)
+
+
+def test_readmission_respects_caps_and_never_trims_pinned(tmp_path):
+    cfg = PoolConfig()
+    pins = [
+        *(_row("a", "R1", i) for i in range(35)),
+        *(_row("b", "R2", i) for i in range(35)),
+        *(_row("c", "R3", i) for i in range(30)),
+    ]
+    held = [_row("a", "R1", i, "cap_source") for i in range(100, 300)]
+    base = tmp_path / "base"
+    _pool_dir(base, [*pins, *held])
+    (base / "pool-context.json").write_text('{"dedup_run": {}}')
+    (base / "eval-emb.npy").write_bytes(b"")
+    tr = tmp_path / "tc"
+    _pool_dir(tr, [_row("c", "R3", i) for i in range(200, 210)])
+    merge_pool(base, [("tc", tr)], tmp_path / "out", cfg=cfg)
+    got = pq.read_table(tmp_path / "out" / "pool.parquet").to_pylist()
+    kept = [r for r in got if retained(r)]
+    assert {r["image_sha256"] for r in pins} <= {r["image_sha256"] for r in kept}
+    n_a = sum(r["source_id"] == "a" for r in kept)
+    assert 35 < n_a <= int(cfg.max_source_share * len(kept) + 1e-9)
+
+
+def test_prune_refuses_a_symlinked_image_dir_and_paths_resolving_outside(tmp_path):
+    import pytest
+
+    from marinedata.pool_tranche import prune_exported_images
+
+    real = tmp_path / "real"
+    (real / "images/a").mkdir(parents=True)
+    (real / "images/a/1.jpg").write_bytes(b"same-bytes")
+    pool, shards = tmp_path / "pool", tmp_path / "shards"
+    row = {**_row("a", "R1", 0), "image_path": "images/w2/a/1.jpg"}
+    pool.mkdir()
+    pq.write_table(
+        pa.table({k: pa.array([v], pa.string()) for k, v in row.items()}), pool / "pool.parquet"
+    )
+    shards.mkdir()
+    img = pa.array(
+        [{"bytes": b"same-bytes", "path": None}],
+        pa.struct([("bytes", pa.binary()), ("path", pa.string())]),
+    )
+    pq.write_table(
+        pa.table({"image_sha256": pa.array([row["image_sha256"]]), "image": img}),
+        shards / "s.parquet",
+    )
+    smoke = tmp_path / "smoke"
+    smoke.mkdir()
+    (smoke / "images").symlink_to(real / "images")
+    with pytest.raises(ValueError, match="symlink"):
+        prune_exported_images(pool, [("w2", smoke)], shards)
+    assert (real / "images/a/1.jpg").exists()
+    own = tmp_path / "own"  # real image dir, but a subdir links outside it
+    (own / "images").mkdir(parents=True)
+    (own / "images/a").symlink_to(real / "images/a")
+    got = prune_exported_images(pool, [("w2", own)], shards)
+    assert got["deleted"] == 0 and got["refused_outside"] == 1
+    assert (real / "images/a/1.jpg").exists()

@@ -11,29 +11,22 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from marinedata.gates.pool_caps import retained
-from marinedata.pool_allot import project_allotments
-from marinedata.pool_tranche import _expected
+from marinedata.pool_tranche import plan_tranche
 
 
 def project(base: Path, tranches: list[tuple[str, Path]], expect: list[tuple[str, int, float]]):
     base_rows = pq.read_table(base / "pool.parquet").to_pylist()
-    pinned = [r for r in base_rows if retained(r)]
     seen, new = {r["image_sha256"] for r in base_rows}, []
     for _name, d in tranches:
         for r in pq.read_table(d / "pool.parquet").to_pylist():
             if r["image_sha256"] not in seen:
                 seen.add(r["image_sha256"])
                 new.append(r)
-    projected = dict(_expected(base_rows, new, expect))
-    for key, n in Counter((r["source_id"], r["region"]) for r in new if retained(r)).items():
-        projected[key] = projected.get(key, 0) + n
-    doc = project_allotments(pinned, projected)
+    _rows, _pinned, doc = plan_tranche(base_rows, new, expect)
     held = {
         s: v["candidates"] - v["projected"]
         for s, v in doc["source"].items()

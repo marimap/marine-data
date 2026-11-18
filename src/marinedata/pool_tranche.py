@@ -24,9 +24,15 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .gates.pool_caps import apply_caps, retained
+from .gates.pool_caps import CAP_REGION, CAP_SOURCE, apply_caps, retained
 from .gates.pool_config import PoolConfig
-from .pool_allot import apply_allotments, project_allotments, write_allotments
+from .pool_allot import (
+    ALLOT_REGION,
+    ALLOT_SOURCE,
+    apply_allotments,
+    project_allotments,
+    write_allotments,
+)
 from .pool_imos_p67 import merge_privacy, updated_context
 from .pool_pinned import pinned_dedup, pinned_reference
 
@@ -124,6 +130,39 @@ def _expected(
     return out
 
 
+HELD_BACK = frozenset({ALLOT_SOURCE, ALLOT_REGION, CAP_SOURCE, CAP_REGION})
+
+
+def plan_tranche(
+    base_rows: Sequence[Mapping[str, Any]],
+    new_rows: Sequence[Mapping[str, Any]],
+    expect: Sequence[tuple[str, int, float]] = (),
+    cfg: PoolConfig | None = None,
+) -> tuple[list[dict[str, Any]], frozenset[str], dict[str, Any]]:
+    """Candidate set of a tranche = every accepted-but-unselected row of the earlier tranches
+    (excluded only by an allotment or a cap: ``HELD_BACK``) + the new rows. Pinned rows (the
+    base's kept rows) count first and are never trimmed. Returns ``(rows, pinned shas,
+    allotments)``; ``rows`` = base rows (held-back ones re-opened) + new rows, in that order.
+    Shared by :func:`merge_pool` and the projection script."""
+    cfg = cfg or PoolConfig()
+    pinned_rows = [r for r in base_rows if retained(r)]
+    pinned = frozenset(r["image_sha256"] for r in pinned_rows)
+    rows = [
+        {**r, "excluded_reason": None} if r.get("excluded_reason") in HELD_BACK else dict(r)
+        for r in base_rows
+    ]
+    rows.extend(dict(r) for r in new_rows)
+    known = Counter(
+        (r["source_id"], r["region"])
+        for r in rows
+        if retained(r) and r["image_sha256"] not in pinned
+    )
+    projected = {**_expected(base_rows, new_rows, expect)}
+    for key, n in known.items():
+        projected[key] = projected.get(key, 0) + n
+    return rows, pinned, project_allotments(pinned_rows, projected, cfg)
+
+
 def merge_pool(
     base: Path,
     tranches: Sequence[tuple[str, Path]],
@@ -137,8 +176,6 @@ def merge_pool(
     base_rows, base_emb = bt.to_pylist(), np.load(base / "pool-emb.npy")
     if len(base_rows) != len(base_emb):
         raise ValueError(f"{base}: {len(base_rows)} rows vs {len(base_emb)} embeddings")
-    pinned_rows = [r for r in base_rows if retained(r)]
-    pinned = frozenset(r["image_sha256"] for r in pinned_rows)
     seen, new_rows, new_emb = set(r["image_sha256"] for r in base_rows), [], []
     for name, d in tranches:
         rows, emb = pq.read_table(d / "pool.parquet").to_pylist(), np.load(d / "pool-emb.npy")
@@ -151,13 +188,8 @@ def merge_pool(
             path = str(r["image_path"]).removeprefix("images/")
             new_rows.append({**r, "image_path": f"images/{name}/{path}", "_tranche": name})
             new_emb.append(e)
-    known = Counter((r["source_id"], r["region"]) for r in new_rows if retained(r))
-    projected = {**_expected(base_rows, new_rows, expect)}
-    for key, n in known.items():
-        projected[key] = projected.get(key, 0) + n
-    allot = project_allotments(pinned_rows, projected, cfg)
-    admitted = apply_allotments(new_rows, allot, pinned, cfg.seed)
-    capped = apply_caps([*base_rows, *admitted], cfg, pinned)
+    rows, pinned, allot = plan_tranche(base_rows, new_rows, expect, cfg)
+    capped = apply_caps(apply_allotments(rows, allot, pinned, cfg.seed), cfg, pinned)
     final = [{k: v for k, v in r.items() if k != "_tranche"} for r in capped]
     out.mkdir(parents=True, exist_ok=True)
     pq.write_table(
@@ -225,7 +257,11 @@ def prune_exported_images(
         if retained(r)
     }
     roots = {name: d for name, d in tranches}
-    deleted = kept_file = 0
+    deleted = kept_file = refused = 0
+    for d in roots.values():
+        if (d / "images").is_symlink():
+            raise ValueError(f"{d / 'images'}: tranche image dir is a symlink; prune refuses")
+    own = {name: (d / "images").resolve() for name, d in roots.items()}
     for shard in sorted(shard_dir.glob("**/*.parquet")):
         if not {"image_sha256", "image"} <= set(pq.read_schema(shard).names):
             continue  # data/sources/*.parquet and other tables carry no pixels
@@ -240,6 +276,9 @@ def prune_exported_images(
             if len(parts) < 3 or parts[1] not in roots:
                 continue
             f = roots[parts[1]] / "images" / parts[2]
+            if not f.resolve().is_relative_to(own[parts[1]]):
+                refused += 1  # resolves outside this tranche's own image dir
+                continue
             if (
                 f.is_file()
                 and hashlib.sha256(img["bytes"]).hexdigest()
@@ -249,4 +288,8 @@ def prune_exported_images(
                 deleted += 1
             else:
                 kept_file += 1
-    return {"deleted": deleted, "kept_mismatch_or_missing": kept_file}
+    return {
+        "deleted": deleted,
+        "kept_mismatch_or_missing": kept_file,
+        "refused_outside": refused,
+    }
