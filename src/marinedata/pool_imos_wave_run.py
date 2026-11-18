@@ -14,12 +14,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .pool_imos_manifest import Frame
-from .pool_imos_pilot import LOW_VIS, SOURCE_ID, apply_low_vis, dup_vs_pool, fetch_ranked
+from .pool_imos_pilot import LOW_VIS, SOURCE_ID, apply_low_vis, fetch_ranked
 from .pool_imos_s3 import S3Client
 from .pool_imos_wave import (
     append_timing,
@@ -49,38 +48,79 @@ def _lowvis_module(repo: Path) -> Any:
     return mod
 
 
-def run_wave(out: Path, repo: Path, n: int) -> dict[str, Any]:
-    from .curate.config import load_curation_config
-    from .curate.pool_plan import load_plan
-    from .pool_embed import sscd_embed_fn
-    from .pool_fetch_resize import ResizeSpec
-    from .pool_privacy import run_privacy_stage
-    from .pool_stages import run_cascade_stage, run_dedup_decon
+WAVE2_START = 40_000  # wave 1 took ranks 0..39,999
+WAVE2_FRAMES = 61_668  # ranks 40,000..101,667 of the manifest (plan v1.5.0 section 2)
 
-    home = Path.home()
-    wave = out / "wave"
-    linked = seed_from_pilot(out / "pilot", wave)
-    frames = read_manifest(out)[:n]
-    client = S3Client()
+
+class WaveError(RuntimeError):
+    """A wave precondition failed (frame count, incomplete fetch log)."""
+
+
+def wave_frames(
+    manifest: Path, start: int = 0, stop: int | None = None, expect: int | None = None
+) -> list[Frame]:
+    """Frames of ranks ``start`` .. ``stop`` - 1; ``expect`` guards the row count."""
+    frames = read_manifest(manifest)[start:stop]
+    if expect is not None and len(frames) != expect:
+        raise WaveError(f"ranks {start}..{stop}: {len(frames)} frames, expected {expect}")
+    return frames
+
+
+def fetch_wave(
+    wave: Path, frames: list[Frame], client: S3Client | None = None, limit: int | None = None
+) -> list[dict[str, Any]]:
+    """Fetch stage only (resumable via ``fetch-status.jsonl``): network, no models."""
+    from .pool_fetch_resize import ResizeSpec
+
+    client = client or S3Client()
+    wave.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     rows = fetch_ranked(
-        client, frames, wave, ResizeSpec(1024, 90), MIN_FREE, wave / "fetch-status.jsonl"
+        client,
+        frames[:limit],
+        wave,
+        ResizeSpec(1024, 90),
+        MIN_FREE,
+        wave / "fetch-status.jsonl",
     )
     append_timing(
         wave / "fetch-timing.json",
         {"wall_s": time.time() - t0, "requests": client.requests, "wire_bytes": client.wire_bytes},
     )
-    rows = with_regions(rows)
+    return rows
+
+
+def logged_rows(wave: Path, frames: list[Frame]) -> list[dict[str, Any]]:
+    """The fetch log's rows for ``frames``; raises when any frame is missing (chain: no network)."""
+    log = wave / "fetch-status.jsonl"
+    done = {}
+    if log.is_file():
+        done = {r["id"]: r for r in map(json.loads, log.read_text().splitlines())}
+    missing = [f.key for f in frames if f.key not in done]
+    if missing:
+        raise WaveError(f"{len(missing)} of {len(frames)} frames are not fetched yet: {missing[0]}")
+    return [done[f.key] for f in frames]
+
+
+def chain_wave(
+    wave: Path, repo: Path, frames: list[Frame], ref_dir: Path, extra_ref: tuple[Any, ...] = ()
+) -> dict[str, Any]:
+    """Stages after the fetch: regions, cascade, SSCD, pinned dedup + decon, privacy, low-vis."""
+    from .curate.config import load_curation_config
+    from .curate.pool_plan import load_plan
+    from .pool_embed import sscd_embed_fn
+    from .pool_pinned import pinned_dedup, pinned_reference
+    from .pool_privacy import run_privacy_stage
+    from .pool_stages import run_cascade_stage
+
+    rows = with_regions(logged_rows(wave, frames))
+    ref, _shas = pinned_reference(ref_dir, extra_ref)  # the guard fires before any model loads
+    home = Path.home()
     W = home / ".cache/marinedata/weights"
     rows = run_cascade_stage(rows, wave, load_curation_config(None).cascade)
     embed = sscd_embed_fn(W / "sscd_disc_mixup.torchscript.pt")
     ev = sorted((home / ".cache/marinedata/coralscapes/images").glob("*.png"))
-    rows, emb, _, n_decon = run_dedup_decon(rows, wave, "exact", ev, embed, 0.75, 0.75)
-    pool_c = home / ".cache/marinedata/pool-c"
-    reasons = pq.read_table(pool_c / "pool.parquet", columns=["excluded_reason"]).column(0)
-    kept = np.array([not r for r in reasons.to_pylist()])
-    ref = np.asarray(np.load(pool_c / "pool-emb.npy", mmap_mode="r")[kept])
-    rows = dup_vs_pool(rows, emb, ref, 0.75)
+    rows, _emb, n_decon = pinned_dedup(rows, wave, embed, ev, ref, 0.75, 0.75)
     rows, scanned, _ = run_privacy_stage(
         rows, wave, W / "face_detection_yunet_2023mar.onnx", W, False
     )
@@ -93,20 +133,19 @@ def run_wave(out: Path, repo: Path, n: int) -> dict[str, Any]:
             if f is not None:
                 feats[r["image_sha256"]] = {"rms_contrast": f[0], "laplacian_var": f[1]}
     rows = apply_low_vis(rows, rule, feats)
-    table = pool_table([r for r in rows if r["status"] == "fetched"])
-    pq.write_table(pa.Table.from_pylist(table), wave / "pool.parquet", compression="zstd")
     fetched = [r for r in rows if r["status"] == "fetched"]
+    pq.write_table(
+        pa.Table.from_pylist(pool_table(fetched)), wave / "pool.parquet", compression="zstd"
+    )
     runs = json.loads((wave / "fetch-timing.json").read_text())
-    pilot_t = json.loads((out / "pilot/fetch-timing.json").read_text())
-    wall = pilot_t["wall_s"] + sum(x["wall_s"] for x in runs)
-    reqs = pilot_t["requests"] + sum(x["requests"] for x in runs)
+    wall, reqs = sum(x["wall_s"] for x in runs), sum(x["requests"] for x in runs)
     stats = {
         "frames": len(rows),
         "fetched": len(fetched),
-        "pilot_images_linked": linked,
         **outcome_counts(rows),
         "decon_flags": n_decon,
         "privacy_scanned": scanned,
+        "pinned_reference_rows": len(ref),
         "wire_gb": round(sum(r["wire_bytes"] for r in rows) / 1e9, 2),
         "stored_gb": round(sum(r["stored_bytes"] for r in rows) / 1e9, 3),
         "requests": reqs,
@@ -117,6 +156,16 @@ def run_wave(out: Path, repo: Path, n: int) -> dict[str, Any]:
     }
     (wave / "wave-stats.json").write_text(json.dumps(stats, indent=1, sort_keys=True))
     return stats
+
+
+def run_wave(out: Path, repo: Path, n: int, pool_d: Path | None = None) -> dict[str, Any]:
+    """Wave 1 (ranks 0..n): fetch + chain. The reference is pool-d's kept rows, never pool-c."""
+    wave = out / "wave"
+    seed_from_pilot(out / "pilot", wave)
+    frames = wave_frames(out, 0, n)
+    fetch_wave(wave, frames)
+    ref_dir = pool_d or Path.home() / ".cache/marinedata/pool-d/pool"
+    return chain_wave(wave, repo, frames, ref_dir)
 
 
 def _meta_tables(out: Path, pool_d: Path) -> list[Path]:
