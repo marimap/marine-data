@@ -227,6 +227,8 @@ def prune_exported_images(
     roots = {name: d for name, d in tranches}
     deleted = kept_file = 0
     for shard in sorted(shard_dir.glob("**/*.parquet")):
+        if not {"image_sha256", "image"} <= set(pq.read_schema(shard).names):
+            continue  # data/sources/*.parquet and other tables carry no pixels
         t = pq.read_table(shard, columns=["image_sha256", "image"])
         for sha, img in zip(
             t.column("image_sha256").to_pylist(), t.column("image").to_pylist(), strict=True

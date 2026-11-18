@@ -164,6 +164,7 @@ def write_readme(
     shards: Sequence[Path],
     sources: Sequence[Mapping[str, Any]],
     attribution: Mapping[str, str],
+    stub_bytes: int = 0,
 ) -> Path:
     """README.md: front matter + body. ``attribution`` maps source id -> attribution string."""
     spec = flavour_spec(flavour)
@@ -186,7 +187,9 @@ def write_readme(
         (out_dir / "CARD_SECTION.md").read_text().rstrip(),
         *tail_sections(flavour, spec.repo_id, table, takedown_url()),
     ]
-    text = "\n".join([*_front_matter(flavour, rows, sum(p.stat().st_size for p in shards)), *body])
+    text = "\n".join(
+        [*_front_matter(flavour, rows, sum(p.stat().st_size for p in shards) + stub_bytes), *body]
+    )
     path = out_dir / "README.md"
     path.write_text(text.rstrip() + "\n")
     return path

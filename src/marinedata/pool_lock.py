@@ -42,6 +42,7 @@ def build_pool_lock(
     pool_parquet: Path | None,
     shards: Sequence[Path],
     sources: Sequence[Mapping[str, Any]],
+    extra_shards: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The lock document. A missing plan or pool.parquet raises: a lock must pin them."""
     for what, path in (("pool plan", plan_file), ("pool.parquet", pool_parquet)):
@@ -54,7 +55,9 @@ def build_pool_lock(
         "configs": [config],
         "plan_sha256": sha256_file(plan_file),
         "pool_parquet_sha256": sha256_file(pool_parquet),
-        "shards": {p.name: sha256_file(p) for p in sorted(shards)},
+        "shards": dict(
+            sorted({**(extra_shards or {}), **{p.name: sha256_file(p) for p in shards}}.items())
+        ),
         "sources": [
             {k: s.get(k) for k in _SOURCE_KEYS} for s in sorted(sources, key=lambda s: s["id"])
         ],
@@ -84,6 +87,18 @@ def pool_lock_problems(path: Path | str, folder: Path | str) -> list[str]:
     config = (lock.get("configs") or ["pretrain-pool"])[0]
     on_disk = {p.name: p for p in (Path(folder) / "data" / config).glob("*.parquet")}
     pinned = lock.get("shards") or {}
+    from .pool_prev_shards import entries
+
+    held = entries(folder)  # shards held as stubs (the Hub has the bytes)
+    problems += [
+        f"shard {n} is pinned as a stub with another sha256 than the pool lock"
+        for n, pin in sorted(held.items())
+        if n in pinned and pin.get("sha256") != pinned[n]
+    ]
+    problems += [
+        f"stub shard {n} is not pinned by the pool lock" for n in sorted(set(held) - set(pinned))
+    ]
+    pinned = {n: v for n, v in pinned.items() if n not in held or n in on_disk}
     if set(on_disk) != set(pinned):
         problems.append(f"pool lock pins {len(pinned)} shard(s), {len(on_disk)} on disk")
     problems += [

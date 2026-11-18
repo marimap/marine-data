@@ -297,9 +297,11 @@ def unsupervised_configs(out, summary: dict) -> tuple[str, ...]:
     """Task configs where no row carries a non-null ``label`` or mask-map target."""
     import pyarrow.parquet as pq
 
+    from .pool_prev_shards import real_and_stub_shards
+
     empty = []
     for config in summary["configs"]:
-        paths = sorted((out / "data" / config).glob("*.parquet"))
+        paths = real_and_stub_shards(out, config)
         names = set(pq.read_schema(paths[0]).names) if paths else set()
         cols = [c for c in ("label", "mask_class_map") if c in names]
         if cols and not any(

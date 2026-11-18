@@ -65,13 +65,23 @@ def shard_split(path: Path) -> str:
 
 
 def config_shards(build_dir: Path) -> dict[str, list[Path]]:
-    """``{config: [shard, ...]}`` of ``<build>/data/<config>/*.parquet``, sorted."""
+    """``{config: [shard, ...]}`` of ``<build>/data/<config>/*.parquet``, sorted. A shard the build
+    holds only as a stub (``meta/<config>/``, see :mod:`..pool_prev_shards`) is listed by its stub,
+    which has the shard's name, schema and row count but an all-null ``image``."""
+    from ..pool_prev_shards import real_and_stub_shards
+
     data = Path(build_dir) / "data"
+    configs = {p.name for p in data.iterdir() if p.is_dir()} if data.is_dir() else set()
+    configs |= (
+        {p.name for p in (Path(build_dir) / "meta").iterdir() if p.is_dir()}
+        if (Path(build_dir) / "meta").is_dir()
+        else set()
+    )
     found = {}
-    for folder in sorted(p for p in data.iterdir() if p.is_dir()) if data.is_dir() else ():
-        files = sorted(folder.glob("*.parquet"))
+    for config in sorted(configs):
+        files = real_and_stub_shards(build_dir, config)
         if files:
-            found[folder.name] = files
+            found[config] = files
     return found
 
 

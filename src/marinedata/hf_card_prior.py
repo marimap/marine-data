@@ -153,7 +153,9 @@ def prior_dataset_info(v1_dir: Path | str) -> dict[str, dict]:
 
 
 def _shard_names(root: Path | str, config: str) -> set[str]:
-    return {f.name for f in (Path(root) / "data" / config).glob("*.parquet")}
+    from .pool_prev_shards import real_and_stub_shards
+
+    return {f.name for f in real_and_stub_shards(root, config)}
 
 
 def _merged(cfg: Mapping, old: Mapping) -> dict:

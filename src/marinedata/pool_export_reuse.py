@@ -18,11 +18,12 @@ none would stay byte-identical. Here the previous release dir (``data/pretrain-p
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -41,15 +42,21 @@ class PoolReuseError(RuntimeError):
 
 @dataclass(frozen=True)
 class Previous:
-    """The previous release: its shards (name -> path) and the rows read back from them."""
+    """The previous release: its shards (name -> path; a stub path for a shard the folder holds
+    only as a stub, see :mod:`.pool_prev_shards`) and the rows read back from them."""
 
     release_dir: Path
     shards: Mapping[str, Path]
     rows: tuple[ExportRow, ...]
+    stubbed: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     @property
     def shas(self) -> frozenset[str]:
         return frozenset(str(r.values["image_sha256"]) for r in self.rows)
+
+    @property
+    def real(self) -> dict[str, Path]:
+        return {n: p for n, p in self.shards.items() if n not in self.stubbed}
 
 
 def release_tag(release_id: str) -> str:
@@ -73,26 +80,53 @@ def _locked_shards(prev_dir: Path) -> dict[str, str]:
     return dict(pinned)
 
 
-def load_previous(prev_dir: Path | str) -> Previous:
-    """Verify every previous shard against the previous lock and read its rows (not the images)."""
+def load_previous(
+    prev_dir: Path | str,
+    hub_verify: Callable[[str, str, str, Mapping[str, str]], None] | None = None,
+) -> Previous:
+    """Verify every previous shard against the previous lock and read its rows (not the images).
+
+    A shard with no file is accepted only as a stub pinned in ``PREV_SHARDS.json``: its pin must
+    equal the lock's sha256 and the Hub's LFS sha256 at the pinned tag (``hub_verify``; default the
+    real Hub). Anything else missing, extra or differing raises."""
     import pyarrow.parquet as pq
+
+    from . import pool_prev_shards as ps
 
     prev_dir = Path(prev_dir)
     pinned = _locked_shards(prev_dir)
     on_disk = {p.name: p for p in sorted((prev_dir / "data" / CONFIG_ID).glob(SHARD_GLOB))}
-    if set(on_disk) != set(pinned):
+    stubs = ps.entries(prev_dir)
+    extra = sorted(set(on_disk) - set(pinned))
+    absent = sorted(set(pinned) - set(on_disk))
+    if extra or set(absent) - set(stubs):
         raise PoolReuseError(
             f"previous lock pins {len(pinned)} shard(s), {len(on_disk)} on disk "
             f"(differing: {sorted(set(on_disk) ^ set(pinned))[:3]})"
         )
     bad = [n for n, p in on_disk.items() if sha256_file(p) != pinned[n]]
+    bad += [n for n in absent if stubs[n].get("sha256") != pinned[n]]
     if bad:
         raise PoolReuseError(f"previous shard(s) do not hash to the previous lock: {bad[:3]}")
+    stubbed = {n: stubs[n] for n in absent}
+    try:
+        if stubbed:
+            ps.verify_entries(prev_dir, CONFIG_ID, hub_verify)
+        stub_paths = {p.name: p for p in ps.stub_files(prev_dir, CONFIG_ID)} if stubbed else {}
+    except ps.PrevShardsError as exc:
+        raise PoolReuseError(str(exc)) from exc
+    shards = {**on_disk, **{n: stub_paths[n] for n in absent}}
     rows: list[ExportRow] = []
-    for path in on_disk.values():
+    for name in sorted(shards):
+        path = shards[name]
         names = [n for n in pq.read_schema(path).names if n != "image"]
-        rows += [ExportRow(values=v) for v in pq.read_table(path, columns=names).to_pylist()]
-    return Previous(prev_dir, on_disk, tuple(rows))
+        got = pq.read_table(path, columns=names).to_pylist()
+        if name in stubbed and len(got) != int(stubbed[name]["rows"]):
+            raise PoolReuseError(
+                f"stub {name} holds {len(got)} rows, its pin says {stubbed[name]['rows']}"
+            )
+        rows += [ExportRow(values=v) for v in got]
+    return Previous(prev_dir, shards, tuple(rows), stubbed)
 
 
 def split_selection(keep: Sequence[Mapping[str, Any]], prev: Previous) -> list[Mapping[str, Any]]:
@@ -108,7 +142,8 @@ def split_selection(keep: Sequence[Mapping[str, Any]], prev: Previous) -> list[M
             f"{len(lost)} previous row(s) are not in the new selection (first: {lost[0]}); "
             "a reuse build only extends"
         )
-    return [r for r in keep if str(r["image_sha256"]) not in prev.shas]
+    have = prev.shas  # a property: build the set once, not per row
+    return [r for r in keep if str(r["image_sha256"]) not in have]
 
 
 def rename_new(plans: Sequence[Any], tag: str, taken: Sequence[str]) -> list[tuple[str, Any]]:
@@ -125,9 +160,11 @@ def rename_new(plans: Sequence[Any], tag: str, taken: Sequence[str]) -> list[tup
 
 
 def link_previous(prev: Previous, out_dir: Path) -> list[Path]:
-    """Hardlink the previous shards into ``out_dir`` (copy when the link is impossible)."""
+    """Hardlink the previous shards into ``out_dir`` (copy when the link is impossible). A shard
+    the previous folder holds only as a stub is not linked: its stub, the manifest and the pHash of
+    its rows are carried over instead (see :func:`carry_stubs`)."""
     out = []
-    for name, src in sorted(prev.shards.items()):
+    for name, src in sorted(prev.real.items()):
         dst = out_dir / "data" / CONFIG_ID / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         if dst.exists():
@@ -137,4 +174,48 @@ def link_previous(prev: Previous, out_dir: Path) -> list[Path]:
         except OSError:  # another device: a byte-identical copy (hash re-checked by the lock)
             shutil.copy2(src, dst)
         out.append(dst)
+    if prev.stubbed:
+        carry_stubs(prev, out_dir)
     return out
+
+
+def carry_stubs(prev: Previous, out_dir: Path) -> None:
+    """Copy the stubs and the manifest into ``out_dir``; write ``phash-prev.parquet`` with the pHash
+    of the stub rows (from the previous ``phash.parquet`` / ``phash-prev.parquet``)."""
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    from . import pool_prev_shards as ps
+
+    manifest = ps.read_manifest(prev.release_dir)
+    kept = {**manifest, "shards": dict(prev.stubbed)}
+    target = ps.stub_dir(out_dir, CONFIG_ID)
+    target.mkdir(parents=True, exist_ok=True)
+    stub_shas: set[str] = set()
+    for name in prev.stubbed:
+        shutil.copy2(prev.shards[name], target / name)
+        stub_shas |= set(
+            pq.read_table(prev.shards[name], columns=["image_sha256"]).column(0).to_pylist()
+        )
+    (out_dir / ps.MANIFEST).write_text(json.dumps(kept, indent=1, sort_keys=True) + "\n")
+    tables = [
+        pq.read_table(f)
+        for f in (prev.release_dir / "phash.parquet", prev.release_dir / ps.PREV_PHASH)
+        if f.is_file()
+    ]
+    if tables:
+        import pyarrow as pa
+
+        seen: set[str] = set()
+        rows = []
+        for t in tables:
+            t = t.filter(pc.is_in(t.column("image_sha256"), value_set=pa.array(sorted(stub_shas))))
+            for r in t.to_pylist():
+                if r["image_sha256"] not in seen:
+                    seen.add(r["image_sha256"])
+                    rows.append(r)
+        meta = tables[0].schema.metadata
+        pq.write_table(
+            pa.Table.from_pylist(rows, schema=tables[0].schema).replace_schema_metadata(meta),
+            out_dir / ps.PREV_PHASH,
+        )

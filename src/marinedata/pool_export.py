@@ -271,6 +271,7 @@ def _write_release(
     keep: Sequence[Mapping[str, Any]],
     shards: Sequence[Path],
     attr_path: Path,
+    stubbed: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> None:
     """RELEASE.json + README.md (the publish gates read them): see :mod:`.pool_release`."""
     import pyarrow.parquet as pq
@@ -286,6 +287,7 @@ def _write_release(
     )
     from .release_lock import lock_sha256
 
+    stubbed = stubbed or {}
     values = [e.values for e in exported]
     licences = {v["source_id"]: v["license"] for v in values}
     flavour = derive_flavour(licences)
@@ -303,6 +305,7 @@ def _write_release(
         ),
         shards=shards,
         sources=sources,
+        extra_shards={n: str(p["sha256"]) for n, p in stubbed.items()},
     )
     write_release_json(
         out_dir,
@@ -323,6 +326,7 @@ def _write_release(
         shards=shards,
         sources=sources,
         attribution=attribution,
+        stub_bytes=sum(int(p["bytes"]) for p in stubbed.values()),
     )
 
 
@@ -350,6 +354,7 @@ def build_pool_config(
     cfg: PoolConfig | None = None,
     release_id: str = "pool",
     reuse_dir: Path | str | None = None,
+    hub_verify: Any = None,
 ) -> ExportResult:
     """Export the selected rows. With ``reuse_dir`` (a previous release dir) the previous shards
     are hardlinked unchanged and only the new rows are exported (see :mod:`.pool_export_reuse`)."""
@@ -372,7 +377,7 @@ def build_pool_config(
     if reuse_dir is not None:
         from .pool_export_reuse import load_previous, split_selection
 
-        prev = load_previous(reuse_dir)
+        prev = load_previous(reuse_dir, hub_verify)
         todo = split_selection(keep, prev)
         if not todo:
             raise PoolExportError(
@@ -412,7 +417,8 @@ def build_pool_config(
     (out_dir / "ATTRIBUTION.md").write_text(attribution_markdown(attribution))
     qc = qc_section(pool_dir, cfg) if (pool_dir / "pool-context.json").is_file() else ""
     (out_dir / "CARD_SECTION.md").write_text(card_section(attr_path) + ("\n" + qc if qc else ""))
-    _write_release(pool_dir, out_dir, release_id, exported, keep, shards, attr_path)
+    stubbed = prev.stubbed if prev else {}
+    _write_release(pool_dir, out_dir, release_id, exported, keep, shards, attr_path, stubbed)
     if prev is not None:
         _write_sources(out_dir, release_id, exported, keep)
     report = {

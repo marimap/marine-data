@@ -37,6 +37,7 @@ from .pool_card_fixup import croissant_is_additive, dump, merge_croissant, updat
 from .pool_card_merge import CONFIG_ID, CardMergeError, merge_card, version_row
 from .pool_card_totals import bump_croissant, new_source_count, update_card_totals
 from .pool_lock import pool_lock_problems
+from .pool_prev_shards import entries as stub_entries
 from .release_lock import LOCK_FILE
 from .release_provenance import _scrub
 from .release_publish_extend import assert_extend, hub_data_sha256, is_extend, keep_identical
@@ -123,6 +124,7 @@ def plan_ops(
         for p in sorted((folder / "data" / CONFIG_ID).glob("*.parquet"))
     ]
     public = json.dumps(public_release(release, lock), indent=2, sort_keys=True) + "\n"
+    stubbed = stub_entries(folder)
     files.append((f"{PROVENANCE_PREFIX}RELEASE.json", None, public.encode()))
     for name in PROVENANCE_FILES:
         src = (release_dir if name == LOCK_FILE else folder) / name
@@ -138,6 +140,10 @@ def plan_ops(
     if croissant is not None:
         files.append((ROOT_CROISSANT, None, croissant.encode()))
     ops = []
+    for name, pin in sorted(stubbed.items()):  # held as stubs: the Hub has the bytes
+        path = f"{DATA_PREFIX}{name}"
+        same = hub_sha is not None and hub_sha.get(path) == pin["sha256"]
+        ops.append(Op(path, "keep" if same else "modify", int(pin["bytes"])))
     for path, src, content in files:
         size = src.stat().st_size if src else len(content or b"")
         kind = "modify" if path in hub_files else "add"
@@ -256,7 +262,7 @@ def run(args) -> int:
         if extend:
             local = [
                 f"{DATA_PREFIX}{p.name}" for p in (folder / "data" / CONFIG_ID).glob("*.parquet")
-            ]
+            ] + [f"{DATA_PREFIX}{n}" for n in stub_entries(folder)]
             on_hub = [f for f in local if f in hub_files]
             hub_sha = hub_data_sha256(api, repo, parent, on_hub) if on_hub else {}
         hub_croissant = Path(

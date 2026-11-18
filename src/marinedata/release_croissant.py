@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .card_body import _author, bibtex
 from .card_fields import config_doc, field_doc
+from .pool_prev_shards import real_and_stub_shards, shard_bytes, shard_sha256
 from .release_card import DEFAULT_REPO, GITHUB, _licence, display_licence
 
 CONTEXT = {
@@ -132,7 +133,7 @@ def build_croissant(
     filesets: list[dict] = []
     recordsets: list[dict] = []
     for cfg, spec in facts["configs"].items():
-        files = sorted((Path(build_dir) / "data" / cfg).glob("*.parquet"))
+        files = real_and_stub_shards(build_dir, cfg)
         for path in files:
             shards.append(
                 {
@@ -140,9 +141,9 @@ def build_croissant(
                     "@id": f"{cfg}/{path.name}",
                     "name": f"{cfg}/{path.name}",
                     "contentUrl": f"{base}/resolve/main/data/{cfg}/{path.name}",
-                    "contentSize": f"{path.stat().st_size} B",
+                    "contentSize": f"{shard_bytes(path)} B",
                     "encodingFormat": PARQUET,
-                    "sha256": sha256_file(path),
+                    "sha256": shard_sha256(path),
                 }
             )
         fileset = f"{cfg}-parquet"
