@@ -47,9 +47,14 @@ def pinned_reference(
         table.column("image_sha256").to_pylist(),
     )
     kept = np.array([not r for r in reasons], dtype=bool)
+    kept_shas = [s for s, k in zip(shas, kept, strict=True) if k]
+    if len(set(kept_shas)) != len(
+        kept_shas
+    ):  # alignment is by sha: a repeated kept sha is a defect
+        raise PinnedReferenceError(f"{pool_dir}: kept image_sha256 is not unique")
     parts = [np.asarray(emb[kept], dtype=np.float32), *(np.asarray(e, np.float32) for e in extra)]
     ref = np.concatenate(parts) if len(parts) > 1 else parts[0]
-    return ref, frozenset(s for s, k in zip(shas, kept, strict=True) if k)
+    return ref, frozenset(kept_shas)
 
 
 def pinned_dedup(

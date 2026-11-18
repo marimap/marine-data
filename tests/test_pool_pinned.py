@@ -140,3 +140,26 @@ def test_a_new_near_duplicate_of_a_released_or_earlier_tranche_row_is_dropped(tm
     assert by["near-released"] == "dup_pool" and by["near-earlier"] == "dup_pool"
     assert by["fresh"] is None
     assert sorted(v is None for k, v in by.items() if k.startswith("twin")) == [False, True]
+
+
+def test_a_new_row_near_an_old_stub_row_is_dropped_from_stored_embeddings(tmp_path) -> None:
+    # the old row has no bytes anywhere (a stub): only pool-emb.npy can speak for it
+    old = _unit(1, 0, 0)
+    _write_pool(tmp_path / "pool", np.stack([old]), [True])
+    ref, shas = pinned_reference(tmp_path / "pool")
+    vecs = {"near-old": _unit(1, 0.05, 0), "far": _unit(0, 0, 1)}
+    out, _emb, _n = pinned_dedup([_new_row(k) for k in vecs], tmp_path, _embed(vecs), [], ref, 0.9)
+    by = {r["image_sha256"]: r["excluded_reason"] for r in out}
+    assert by == {"near-old": "dup_pool", "far": None}  # the new row goes, nothing raises
+    assert shas == {"old0"} and len(ref) == 1  # the old row stays in the reference, untouched
+
+
+def test_embeddings_cannot_be_aligned_when_a_sha_repeats(tmp_path) -> None:
+    tmp_path.mkdir(exist_ok=True)
+    pq.write_table(
+        pa.table({"image_sha256": ["a", "a"], "excluded_reason": [None, None]}),
+        tmp_path / "pool.parquet",
+    )
+    np.save(tmp_path / "pool-emb.npy", np.stack([_unit(1, 0), _unit(0, 1)]))
+    with pytest.raises(PinnedReferenceError, match="not unique"):
+        pinned_reference(tmp_path)

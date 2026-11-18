@@ -131,3 +131,24 @@ def test_prune_deletes_only_files_whose_bytes_are_in_the_shard(tmp_path):
     assert got == {"deleted": 1, "kept_mismatch_or_missing": 1}
     assert not (tr / "images/a/1.jpg").exists()
     assert (tr / "images/a/2.jpg").exists() and (tr / "images/a/3.jpg").exists()
+
+
+def test_prune_skips_tables_without_an_image_column_and_keeps_unverified_files(tmp_path):
+    from marinedata.pool_tranche import prune_exported_images
+
+    pool, tr, shards = tmp_path / "pool", tmp_path / "w2", tmp_path / "shards"
+    (tr / "images/a").mkdir(parents=True)
+    (tr / "images/a/1.jpg").write_bytes(b"x")
+    row = {**_row("a", "R1", 0), "image_path": "images/w2/a/1.jpg"}
+    pool.mkdir()
+    pq.write_table(
+        pa.table({k: pa.array([v], pa.string()) for k, v in row.items()}), pool / "pool.parquet"
+    )
+    (shards / "sources").mkdir(parents=True)  # data/sources/*.parquet: no pixels
+    pq.write_table(
+        pa.table({"image_sha256": [row["image_sha256"]], "source_id": ["a"]}),
+        shards / "sources" / "t.parquet",
+    )
+    got = prune_exported_images(pool, [("w2", tr)], shards)
+    assert got == {"deleted": 0, "kept_mismatch_or_missing": 0}
+    assert (tr / "images/a/1.jpg").exists()
