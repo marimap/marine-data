@@ -14,6 +14,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -120,7 +121,8 @@ def chain_wave(
     rows = run_cascade_stage(rows, wave, load_curation_config(None).cascade)
     embed = sscd_embed_fn(W / "sscd_disc_mixup.torchscript.pt")
     ev = sorted((home / ".cache/marinedata/coralscapes/images").glob("*.png"))
-    rows, _emb, n_decon = pinned_dedup(rows, wave, embed, ev, ref, 0.75, 0.75)
+    rows, emb, n_decon = pinned_dedup(rows, wave, embed, ev, ref, 0.75, 0.75)
+    emb_of = {r["image_sha256"]: emb[i] for i, r in enumerate(rows) if r["status"] == "fetched"}
     rows, scanned, _ = run_privacy_stage(
         rows, wave, W / "face_detection_yunet_2023mar.onnx", W, False
     )
@@ -136,6 +138,13 @@ def chain_wave(
     fetched = [r for r in rows if r["status"] == "fetched"]
     pq.write_table(
         pa.Table.from_pylist(pool_table(fetched)), wave / "pool.parquet", compression="zstd"
+    )
+    # row-aligned with pool.parquet: the next tranche's pinned reference and the merged pool-emb.npy
+    np.save(
+        wave / "pool-emb.npy",
+        np.stack([emb_of[r["image_sha256"]] for r in fetched])
+        if fetched
+        else np.zeros((0, 512), np.float32),
     )
     runs = json.loads((wave / "fetch-timing.json").read_text())
     wall, reqs = sum(x["wall_s"] for x in runs), sum(x["requests"] for x in runs)

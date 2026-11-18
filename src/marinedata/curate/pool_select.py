@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +36,7 @@ import pyarrow.parquet as pq
 from ..dedup.groups import normalise_group_key
 from ..gates.pool_caps import PoolCapError, apply_caps
 from ..gates.pool_config import PoolConfig
+from ..pool_allot import apply_allotments
 from .config import CurationConfig
 from .pool_fetch_rows import build_fetch_rows, kind_counts
 from .pool_plan import apply_source_row_caps
@@ -95,6 +96,8 @@ def select_pool_tables(
     pool_cfg: PoolConfig | None = None,
     apply_cap: bool = True,
     source_max_rows: Mapping[str, int] | None = None,
+    pinned: Collection[str] = (),
+    allotments: Mapping[str, Any] | None = None,
     excluded_sources: Mapping[str, str] | None = None,
 ) -> tuple[pa.Table, dict[str, Any]]:
     assert_unique_ids(table)
@@ -173,7 +176,9 @@ def select_pool_tables(
             if reason[i] is None
         ]
         try:
-            for r in apply_caps(rows, pool_cfg or PoolConfig(seed=cfg.seed)):
+            if allotments:  # v1.5.0 interim builds: admit only up to the allotments
+                rows = apply_allotments(rows, allotments, pinned, cfg.seed)
+            for r in apply_caps(rows, pool_cfg or PoolConfig(seed=cfg.seed), pinned):
                 if r["excluded_reason"]:
                     reason[r["i"]] = r["excluded_reason"]
             caps_note = "applied"
@@ -222,6 +227,8 @@ def select_pool_tables(
         "plan_source_max_rows": dict(sorted((source_max_rows or {}).items())),
         "plan_rows_cut": dict(sorted(row_cut.items())),
         "caps": caps_note,
+        "pinned_rows": len(frozenset(pinned)),
+        "allotments": bool(allotments),
         "cap_error": cap_error,
         "grid_m": cfg.thin.grid_m,
         "seed": cfg.seed,
@@ -242,3 +249,20 @@ def run_select_pool(
     summary["fetch_rows"] = kind_counts(rows)
     (out_dir / "selection-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
     return summary
+
+
+def pinned_surrogates(pool_dirs: Iterable[Path]) -> frozenset[str]:
+    """Surrogate shas (``surrogate_sha(source_id, id)``) of the kept rows of each ``pool.parquet``
+    in ``pool_dirs``: the rows of v1.4.0 and of earlier local tranches, which a cap never trims."""
+    out: set[str] = set()
+    for d in pool_dirs:
+        t = pq.read_table(Path(d) / "pool.parquet", columns=["source_id", "id", "excluded_reason"])
+        for s, i, why in zip(
+            t.column("source_id").to_pylist(),
+            t.column("id").to_pylist(),
+            t.column("excluded_reason").to_pylist(),
+            strict=True,
+        ):
+            if not why:
+                out.add(surrogate_sha(s, str(i)))
+    return frozenset(out)

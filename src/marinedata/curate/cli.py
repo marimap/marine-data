@@ -29,8 +29,9 @@ def _cmd_select(args: argparse.Namespace) -> int:
 
 def _cmd_select_pool(args: argparse.Namespace) -> int:
     from ..gates.pool_config import load_pool_config
+    from ..pool_allot import read_allotments
     from .pool_plan import load_plan
-    from .pool_select import run_select_pool
+    from .pool_select import pinned_surrogates, run_select_pool
 
     cfg = load_curation_config(args.config)
     heldout: set[str] = set()
@@ -46,6 +47,8 @@ def _cmd_select_pool(args: argparse.Namespace) -> int:
         apply_cap=not args.no_caps,
         source_max_rows=plan["source_max_rows"] if plan else None,
         excluded_sources=plan["excluded_sources"] if plan else None,
+        pinned=pinned_surrogates(getattr(args, "pinned_pool", None) or []),
+        allotments=read_allotments(args.allotments) if getattr(args, "allotments", None) else None,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 1 if summary["cap_error"] else 0
@@ -157,6 +160,15 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--heldout-coco", type=Path, action="append", help="COCO json of a held-out set")
     q.add_argument("--heldout-keys", type=Path, action="append", help="file of group keys")
     q.add_argument("--no-caps", action="store_true", help="skip apply_caps (recorded in summary)")
+    q.add_argument(
+        "--pinned-pool",
+        type=Path,
+        action="append",
+        help="pool dir (pool.parquet) whose kept rows the caps never trim; repeatable",
+    )
+    q.add_argument(
+        "--allotments", type=Path, help="allotments JSON (pool_allot): admit up to it, then cap"
+    )
     q.set_defaults(func=_guard(_cmd_select))
 
     q = csub.add_parser(

@@ -103,3 +103,22 @@ def test_excluded_source_gets_reason_and_never_selected() -> None:
     x = [r for r in rows if r["source_id"] == "x"]
     assert len(x) == 30 and {r["excluded_reason"] for r in x} == {"out_of_scope_open_water_camera"}
     assert not any(r["selected"] for r in x) and out.num_rows == 120
+
+
+def test_pinned_rows_survive_a_binding_cap_and_allotments_admit_up_to_their_limit() -> None:
+    from marinedata.curate.select import surrogate_sha
+
+    t = _table(_rows("a", "R1", 100), _rows("b", "R2", 100), _rows("c", "R3", 40))
+    pinned = frozenset(surrogate_sha("a", f"a-{i}") for i in range(70))
+    out, _ = select_pool_tables(t, CFG, pool_cfg=POOL, pinned=pinned)
+    kept = {
+        i
+        for i, ok in zip(
+            out.column("item_id").to_pylist(), out.column("selected").to_pylist(), strict=True
+        )
+        if ok
+    }
+    assert {f"a-{i}" for i in range(70)} <= kept, "pinned rows are never trimmed"
+    allot = {"source": {"b": {"allotted": 10}}, "region": {}}
+    _, s2 = select_pool_tables(t, CFG, pool_cfg=POOL, allotments=allot)
+    assert s2["by_source"]["b"] == 10 and s2["excluded_by_source"]["b"]["allotment_source"] == 90
