@@ -329,3 +329,34 @@ def test_local_readme_sources_entry_does_not_duplicate_the_hub_entry() -> None:
     )
     out = _card(pool_readme=pool)
     assert out.count("- config_name: sources") == HUB.count("- config_name: sources")
+
+
+def test_required_acknowledgement_of_a_source_already_on_the_card_is_kept(
+    tmp_path, monkeypatch
+) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from marinedata import release_publish_pool_extend as mod
+
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    (specs / "amy-pool.yaml").write_text("attribution: Data was sourced from Amy.\n")
+    monkeypatch.setattr(mod, "SPECS_DIR", specs)
+    rel = tmp_path / "rel"
+    (rel / "data" / "sources").mkdir(parents=True)
+    pq.write_table(pa.table({"source_id": ["a"] * 5}), rel / "data/sources/train-v140-0.parquet")
+    (rel / "CARD_SECTION.md").write_text(SECTION)
+    (rel / "README.md").write_text(POOL_README)
+    (rel / "RELEASE.json").write_text(json.dumps({"configs": {"pretrain-pool": {"train": 30}}}))
+
+    class Reg:
+        def source(self, sid):
+            class S:
+                citation = f"cite {sid}"
+
+            return S()
+
+    out = mod.extend_readme(HUB, rel, rel, "v1.4.0", ["dedup"], "2026-11-20", Reg())
+    block = out.split("### Acknowledgements (pretrain-pool)")[1].split("\n## ")[0]
+    assert "- `amy-pool`: cite amy-pool Data was sourced from Amy." in block  # already on the Hub

@@ -76,7 +76,10 @@ def extend_readme(
     ids = list(pool_sources(section))
     _, have = _licensing_table_end(hub_readme.split("\n"))
     cites = with_attributions(ids, registry_citations(ids, registry))
-    ack = {s: c for s, c in cites.items() if s not in have}
+    # a provider-required acknowledgement (ingest spec) stays on the card for sources already on it:
+    # replace_section rewrites the whole block, so a source skipped here would lose its line
+    required = with_attributions(ids, {})
+    ack = {s: c for s, c in cites.items() if s not in have or s in required}
     sources_file, n = _sources_file(folder)
     return extend_card(
         hub_readme, (folder / README).read_text(), section, tag, date, rows, sorted(gates),
