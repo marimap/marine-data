@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,11 +21,22 @@ from .audit_pool import (
     is_privacy_drop,
     load_pool_sample,
 )
+from .audit_topup import TopupSpec
 
 REVIEWER_RECORDED = "maintainer"  # audit records never hold a personal name or e-mail
 DROPPED_REEF_GATING = "gating"
 DROPPED_REEF_INFORMATIONAL = "informational"
 DROPPED_REEF_MODES = (DROPPED_REEF_GATING, DROPPED_REEF_INFORMATIONAL)
+
+
+@dataclass(frozen=True)
+class TopupInput:
+    """A P5 top-up: the sheet = ``base_sheet`` rows + the regenerated top-up sample (own seed)."""
+
+    base_sheet: Path
+    seed: int
+    spec: TopupSpec
+    sample: list[dict[str, Any]]
 
 
 class AuditSheetError(ValueError):
@@ -71,6 +83,35 @@ def _validate(rows: list[dict[str, str]], sample: list[dict[str, Any]], source: 
         raise AuditSheetError(f"group column disagrees with the sample for {len(clash)} rows")
     if any(not r["reviewer"] for r in rows):
         raise AuditSheetError("reviewer is blank on some rows")
+
+
+def _topup_sample(topup: TopupInput, source: str) -> list[dict[str, Any]]:
+    """Base sheet rows (their stored group/reason) followed by the regenerated top-up sample."""
+    base = read_sheets([topup.base_sheet])
+    foreign = sorted({r["source_id"] for r in base if r["source_id"] != source})
+    if foreign or topup.spec.source != source:
+        raise AuditSheetError(f"top-up base sheet / spec are not for {source}: {foreign}")
+    ids = {r["item_id"] for r in base}
+    clash = ids & {s["item_id"] for s in topup.sample}
+    if clash or len(ids) != len(base):
+        raise AuditSheetError(
+            f"top-up overlaps the base sheet or the base has duplicates: {len(clash)}"
+        )
+    kept = [
+        {"group": r["group"], "item_id": r["item_id"], "excluded_reason": r["excluded_reason"]}
+        for r in base
+    ]
+    return kept + list(topup.sample)
+
+
+def _topup_record(topup: TopupInput, sample: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "seed": topup.seed,
+        "spec": topup.spec.as_dict(),
+        "base_sheet_sha256": sha256_file(topup.base_sheet),
+        "n_base": len(sample) - len(topup.sample),
+        "n_topup": len(topup.sample),
+    }
 
 
 def score(
@@ -159,6 +200,7 @@ def ingest(
     seed: int,
     now: datetime | None = None,
     dropped_reef_mode: str = DROPPED_REEF_GATING,
+    topup: TopupInput | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Validate, score, store the canonical sheet and update ``pool-context.json``."""
     rows = read_sheets(tsvs)
@@ -167,10 +209,16 @@ def ingest(
     if len(sources) != 1:
         raise AuditSheetError(f"a sheet must cover exactly one source, got {sources}")
     source = sources[0]
-    sample, _ = load_pool_sample(pool_dir, source, cfg, seed)
+    if topup is None:
+        sample, _ = load_pool_sample(pool_dir, source, cfg, seed)
+    else:
+        sample = _topup_sample(topup, source)
     _validate(rows, sample, source)
     groups = {s["item_id"]: s["group"] for s in sample}
     by_id = {r["item_id"]: r for r in rows}
+    if topup is not None:  # base rows first, then the top-up, in the submitted order
+        position = {r["item_id"]: i for i, r in enumerate(rows)}
+        sample = sorted(sample, key=lambda s: position[s["item_id"]])
     canonical = [
         {
             **by_id[s["item_id"]],
@@ -198,6 +246,7 @@ def ingest(
         "original_sheet_sha256": original_sha,
         "sheet_sha256": sha256_file(dest),
         "ingested_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        **({"topup": _topup_record(topup, sample)} if topup is not None else {}),
     }
     ctx_path = pool_dir / "pool-context.json"
     ctx = json.loads(ctx_path.read_text()) if ctx_path.is_file() else {}

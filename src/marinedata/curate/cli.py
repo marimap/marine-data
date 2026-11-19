@@ -111,6 +111,29 @@ def _audit_html(args: argparse.Namespace, seed: int) -> int:
     return 0
 
 
+def _topup_input(args: argparse.Namespace):  # type: ignore[no-untyped-def]
+    """Regenerate the P5 top-up sample (``--topup-spec`` and friends) or None."""
+    if not args.topup_spec:
+        return None
+    from ..gates.pool_load import read_rows
+    from .audit_ingest import TopupInput
+    from .audit_topup import image_resolver, new_release_ids, parse_spec, topup_sample
+
+    if not (args.topup_base_sheet and args.topup_release and args.topup_shard_tag):
+        raise ValueError(
+            "--topup-spec needs --topup-base-sheet, --topup-release, --topup-shard-tag"
+        )
+    spec = parse_spec(args.topup_spec)
+    sample = topup_sample(
+        read_rows(args.pool_dir),
+        new_release_ids(args.topup_release, args.topup_shard_tag),
+        spec,
+        args.topup_seed,
+        image_resolver(args.pool_dir, spec.source, args.topup_image_root or []),
+    )
+    return TopupInput(args.topup_base_sheet, args.topup_seed, spec, sample)
+
+
 def _cmd_audit_ingest(args: argparse.Namespace) -> int:
     from ..gates.pool_config import load_pool_config
     from .audit_ingest import AuditSheetError, ingest
@@ -118,14 +141,16 @@ def _cmd_audit_ingest(args: argparse.Namespace) -> int:
     cfg = load_curation_config(args.config)
     seed = args.seed if args.seed is not None else cfg.seed
     try:
+        topup = _topup_input(args)
         source, res = ingest(
             args.tsv,
             args.pool_dir,
             load_pool_config(args.pool_config),
             seed,
             dropped_reef_mode=args.dropped_reef_mode,
+            topup=topup,
         )
-    except AuditSheetError as exc:
+    except (AuditSheetError, ValueError) as exc:
         print(f"curate audit-ingest: refused: {exc}", file=sys.stderr)
         return 1
     print(json.dumps({source: res}, indent=2, sort_keys=True))
@@ -222,5 +247,13 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
         default="gating",
         help="dropped-reef rate fails the audit (gating, default) or is only reported "
         "(informational: the plan's p5 setting)",
+    )
+    q.add_argument("--topup-spec", help="P5 top-up: <source>=<n_kept>:<n_dropped>[:<drop prefix>]")
+    q.add_argument("--topup-seed", type=int, default=51001, help="top-up sampling seed")
+    q.add_argument("--topup-base-sheet", type=Path, help="earlier audited sheet of the source")
+    q.add_argument("--topup-release", type=Path, help="release dir holding the NEW shards")
+    q.add_argument("--topup-shard-tag", help="tag of the new shards (train-<tag>-*)")
+    q.add_argument(
+        "--topup-image-root", type=Path, action="append", help="extra image root (repeatable)"
     )
     q.set_defaults(func=_guard(_cmd_audit_ingest))
