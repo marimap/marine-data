@@ -27,7 +27,9 @@ class TopupSpec:
     source: str
     n_kept: int
     n_dropped: int
-    drop_path_prefix: str = ""  # restrict dropped candidates to image paths under this prefix
+    drop_path_prefix: str = (
+        ""  # comma-separated prefixes restricting dropped candidates by image path
+    )
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +84,40 @@ def image_resolver(
     return has_image
 
 
+def candidate_ids(
+    rows: Sequence[Mapping[str, Any]],
+    spec: TopupSpec,
+    has_image: Callable[[Mapping[str, Any]], bool],
+) -> list[str]:
+    """Sorted image_sha256 of the dropped rows the sampler may draw (same filter as the sample)."""
+    return sorted(
+        str(r["image_sha256"])
+        for r in rows
+        if r.get("source_id") == spec.source and _is_candidate(r, spec) and has_image(r)
+    )
+
+
+def _is_candidate(r: Mapping[str, Any], spec: TopupSpec) -> bool:
+    reason = r.get("excluded_reason") or ""
+    return bool(
+        reason
+        and not is_privacy_drop(reason)
+        and not str(reason).startswith(EXCLUDED_DROP_PREFIXES)
+        and str(r.get("image_path") or "").startswith(tuple(spec.drop_path_prefix.split(",")))
+    )
+
+
+def write_candidates(path: Path, ids: Sequence[str]) -> None:
+    """Record the candidate list (one sha per line) so sampling needs no files."""
+    path.write_text("".join(f"{i}\n" for i in sorted(ids)))
+
+
+def recorded_resolver(path: Path) -> Callable[[Mapping[str, Any]], bool]:
+    """``has_image`` replacement: membership in a recorded candidate list."""
+    ids = {ln.strip() for ln in path.read_text().splitlines() if ln.strip()}
+    return lambda row: str(row["image_sha256"]) in ids
+
+
 def _entry(group: str, r: Mapping[str, Any], source: str) -> dict[str, Any]:
     return {
         "group": group,
@@ -116,15 +152,7 @@ def topup_sample(
         raise ValueError(f"{src}: top-up wants {spec.n_kept} kept of {len(kept)} new rows")
     out = [_entry(KEPT, by_sha[s], src) for s in rng.sample(kept, spec.n_kept)]
     cand = sorted(
-        (
-            r
-            for r in mine
-            if (r.get("excluded_reason") or "")
-            and not is_privacy_drop(r["excluded_reason"])
-            and not str(r["excluded_reason"]).startswith(EXCLUDED_DROP_PREFIXES)
-            and str(r.get("image_path") or "").startswith(spec.drop_path_prefix)
-            and has_image(r)
-        ),
+        (r for r in mine if _is_candidate(r, spec) and has_image(r)),
         key=lambda r: str(r["image_sha256"]),
     )
     if spec.n_dropped > len(cand):

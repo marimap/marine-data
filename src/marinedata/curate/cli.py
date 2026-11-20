@@ -117,21 +117,38 @@ def _topup_input(args: argparse.Namespace):  # type: ignore[no-untyped-def]
         return None
     from ..gates.pool_load import read_rows
     from .audit_ingest import TopupInput
-    from .audit_topup import image_resolver, new_release_ids, parse_spec, topup_sample
+    from .audit_topup import (
+        candidate_ids,
+        image_resolver,
+        new_release_ids,
+        parse_spec,
+        recorded_resolver,
+        topup_sample,
+        write_candidates,
+    )
 
     if not (args.topup_base_sheet and args.topup_release and args.topup_shard_tag):
         raise ValueError(
             "--topup-spec needs --topup-base-sheet, --topup-release, --topup-shard-tag"
         )
     spec = parse_spec(args.topup_spec)
+    rows = read_rows(args.pool_dir)
+    files = image_resolver(args.pool_dir, spec.source, args.topup_image_root or [])
+    cand = args.topup_candidates
+    if args.topup_write_candidates:
+        if cand is None:
+            raise ValueError("--topup-write-candidates needs --topup-candidates <path>")
+        write_candidates(cand, candidate_ids(rows, spec, files))
+    elif cand is not None and not cand.is_file():
+        raise ValueError(f"recorded candidate list {cand} not found")
     sample = topup_sample(
-        read_rows(args.pool_dir),
+        rows,
         new_release_ids(args.topup_release, args.topup_shard_tag),
         spec,
         args.topup_seed,
-        image_resolver(args.pool_dir, spec.source, args.topup_image_root or []),
+        recorded_resolver(cand) if cand is not None else files,
     )
-    return TopupInput(args.topup_base_sheet, args.topup_seed, spec, sample)
+    return TopupInput(args.topup_base_sheet, args.topup_seed, spec, sample, cand)
 
 
 def _cmd_audit_ingest(args: argparse.Namespace) -> int:
@@ -255,5 +272,16 @@ def add_curate_subparser(sub: argparse._SubParsersAction) -> None:
     q.add_argument("--topup-shard-tag", help="tag of the new shards (train-<tag>-*)")
     q.add_argument(
         "--topup-image-root", type=Path, action="append", help="extra image root (repeatable)"
+    )
+    q.add_argument(
+        "--topup-candidates",
+        type=Path,
+        help="recorded dropped-candidate list (sha per line); the sample is drawn from it, not "
+        "from file existence, and its sha256 goes into the audit record",
+    )
+    q.add_argument(
+        "--topup-write-candidates",
+        action="store_true",
+        help="write --topup-candidates from the image files present now, then draw",
     )
     q.set_defaults(func=_guard(_cmd_audit_ingest))

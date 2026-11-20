@@ -13,10 +13,13 @@ import pytest
 from marinedata.curate.audit_ingest import AuditSheetError, TopupInput, ingest
 from marinedata.curate.audit_pool import SHEET_COLUMNS
 from marinedata.curate.audit_topup import (
+    candidate_ids,
     image_resolver,
     new_release_ids,
     parse_spec,
+    recorded_resolver,
     topup_sample,
+    write_candidates,
 )
 from marinedata.gates.pool_config import PoolConfig, load_pool_config
 from marinedata.gates.pool_load import read_rows
@@ -149,6 +152,32 @@ def test_topup_too_large_for_new_rows_raises(tmp_path):
             read_rows(pool),
             new_release_ids(tmp_path / "rel", "v2"),
             parse_spec(f"{SRC}=99:0"),
+            SEED,
+            image_resolver(pool, SRC, []),
+        )
+
+
+def test_recorded_candidates_make_the_sample_independent_of_files(tmp_path):
+    pool, spec, sample, *_ = _setup(tmp_path)
+    rows = read_rows(pool)
+    lst = tmp_path / "cand.txt"
+    write_candidates(lst, candidate_ids(rows, spec, image_resolver(pool, SRC, [])))
+    for f in (pool / "images" / SRC).glob("*.jpg"):  # delete every image
+        f.unlink()
+    again = topup_sample(
+        rows,
+        new_release_ids(tmp_path / "rel", "v2"),
+        spec,
+        SEED,
+        recorded_resolver(lst),
+    )
+    assert again == sample
+    # without the recorded list the deleted images leave no candidates: the old behaviour
+    with pytest.raises(ValueError):
+        topup_sample(
+            rows,
+            new_release_ids(tmp_path / "rel", "v2"),
+            spec,
             SEED,
             image_resolver(pool, SRC, []),
         )

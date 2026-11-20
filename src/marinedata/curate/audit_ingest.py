@@ -37,6 +37,7 @@ class TopupInput:
     seed: int
     spec: TopupSpec
     sample: list[dict[str, Any]]
+    candidates: Path | None = None  # recorded dropped-candidate list the sample was drawn from
 
 
 class AuditSheetError(ValueError):
@@ -111,6 +112,11 @@ def _topup_record(topup: TopupInput, sample: list[dict[str, Any]]) -> dict[str, 
         "base_sheet_sha256": sha256_file(topup.base_sheet),
         "n_base": len(sample) - len(topup.sample),
         "n_topup": len(topup.sample),
+        **(
+            {"candidates_sha256": sha256_file(topup.candidates)}
+            if topup.candidates is not None
+            else {}
+        ),
     }
 
 
