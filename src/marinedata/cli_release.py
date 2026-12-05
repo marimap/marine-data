@@ -700,6 +700,12 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
         "unchanged (sha256 checked against its lock); only rows not in it go into new shards",
     )
     p_build.add_argument(
+        "--refresh-provenance",
+        action="store_true",
+        help="(needs --reuse-from) allow a build with no new row: all shards kept, card section, "
+        "attribution, lock and sources written again from the current pool dir",
+    )
+    p_build.add_argument(
         "--allow-frozen",
         action="store_true",
         help="build the frozen v1.0 (live on the Hub) again; refused without this flag",

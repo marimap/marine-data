@@ -355,9 +355,12 @@ def build_pool_config(
     release_id: str = "pool",
     reuse_dir: Path | str | None = None,
     hub_verify: Any = None,
+    refresh: bool = False,
 ) -> ExportResult:
     """Export the selected rows. With ``reuse_dir`` (a previous release dir) the previous shards
-    are hardlinked unchanged and only the new rows are exported (see :mod:`.pool_export_reuse`)."""
+    are hardlinked unchanged and only the new rows are exported (see :mod:`.pool_export_reuse`).
+    ``refresh`` lets a reuse build add no row: every shard is kept and only the provenance (card
+    section, attribution, lock, sources) is written again, e.g. after a P5 audit was ingested."""
     pool_dir, out_dir = Path(pool_dir), Path(out_dir)
     cfg = cfg or load_pool_config()
     rows = read_rows(pool_dir)
@@ -379,7 +382,7 @@ def build_pool_config(
 
         prev = load_previous(reuse_dir, hub_verify)
         todo = split_selection(keep, prev)
-        if not todo:
+        if not todo and not refresh:
             raise PoolExportError(
                 "reuse build: the selection has no row beyond the previous release"
             )
@@ -450,6 +453,7 @@ def cmd_build_pool(args: Any) -> int:
             out,
             release_id=args.release,
             reuse_dir=getattr(args, "reuse_from", None),
+            refresh=bool(getattr(args, "refresh_provenance", False)),
         )
     except (PoolExportError, PoolLoadError, PoolReuseError, OSError, ValueError) as exc:
         print(f"release build: {exc}", file=sys.stderr)

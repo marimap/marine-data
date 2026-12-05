@@ -93,7 +93,7 @@ def test_a_dropped_previous_row_and_an_empty_extension_are_refused(tmp_path) -> 
 
 
 def test_old_shards_are_kept_not_uploaded_and_the_guard_accepts_the_plan(tmp_path) -> None:
-    out1, out2, _res = _two_builds(tmp_path)
+    _out1, out2, _res = _two_builds(tmp_path)
     old = {p.name: file_sha256(p) for p in (out1 / "data" / "pretrain-pool").glob("*.parquet")}
     hub_files = {f"data/pretrain-pool/{n}" for n in old} | {
         "README.md",
@@ -110,3 +110,14 @@ def test_old_shards_are_kept_not_uploaded_and_the_guard_accepts_the_plan(tmp_pat
     assert new and all(kinds[k] == "add" for k in new)
     assert any(k.startswith("data/sources/") and v == "add" for k, v in kinds.items())
     assert_extend(ops, _refuse)
+
+
+def test_refresh_provenance_keeps_every_shard_and_adds_no_row(tmp_path) -> None:
+    _out1, out2, _res = _two_builds(tmp_path)
+    pool2, out3 = tmp_path / "pool2", tmp_path / "v140-refresh"
+    res = build_pool_config(pool2, out3, CFG, release_id="v1.4.0", reuse_dir=out2, refresh=True)
+    assert res.n_rows == NEW_N
+    assert _shas(out3) == _shas(out2)
+    for p in (out2 / "data" / "pretrain-pool").glob("*.parquet"):
+        assert (out3 / "data" / "pretrain-pool" / p.name).read_bytes() == p.read_bytes()
+    assert (out3 / "CARD_SECTION.md").is_file() and (out3 / "release.lock.yaml").is_file()
