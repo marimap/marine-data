@@ -93,7 +93,7 @@ def test_a_dropped_previous_row_and_an_empty_extension_are_refused(tmp_path) -> 
 
 
 def test_old_shards_are_kept_not_uploaded_and_the_guard_accepts_the_plan(tmp_path) -> None:
-    _out1, out2, _res = _two_builds(tmp_path)
+    out1, out2, _res = _two_builds(tmp_path)
     old = {p.name: file_sha256(p) for p in (out1 / "data" / "pretrain-pool").glob("*.parquet")}
     hub_files = {f"data/pretrain-pool/{n}" for n in old} | {
         "README.md",
