@@ -3,16 +3,19 @@
   pool_e_tranche.py chain DIR --metadata D [D...] --ref POOL_DIR [--extra-from DIR...] [--limit N]
   pool_e_tranche.py gate DIR [--out sweet-gate.json]
   pool_e_tranche.py select OUT --base POOL_DIR --tranche NAME=DIR [...] [--expect SRC:N:RET ...]
+                           [--max-source-share F] [--max-region-share F]
   pool_e_tranche.py prune OUT --shards DIR --tranche NAME=DIR [...]
 
 chain: cascade + SSCD + pinned dedup + privacy of a `pool fetch` dir (pool.parquet, pool-emb.npy).
 gate: marginal retention (kept / fetched) of a chained dir and the go / stop decision (>= 0.20).
 select: BASE (pinned: its kept rows) + tranches -> OUT pool dir under the v1.5.0 allotments + caps.
+  The share options override the 40 % / 35 % defaults for this selection only (v1.6.1 cap override).
 prune: delete the stored image of each kept tranche row whose bytes are in the released shards."""
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -21,6 +24,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from marinedata.gates.pool_caps import retained
+from marinedata.gates.pool_config import PoolConfig
 from marinedata.pool_tranche import chain_fetch_dir, merge_pool, prune_exported_images, sweet_gate
 
 
@@ -50,6 +54,8 @@ def main(argv: list[str]) -> int:
     s.add_argument("--base", type=Path, required=True)
     s.add_argument("--tranche", action="append", default=[])
     s.add_argument("--expect", action="append", default=[], help="SOURCE:CANDIDATES:RETENTION")
+    s.add_argument("--max-source-share", type=float, help="override the per-source cap (D10)")
+    s.add_argument("--max-region-share", type=float, help="override the per-region cap (D10)")
     p = sub.add_parser("prune")
     p.add_argument("out", type=Path)
     p.add_argument("--shards", type=Path, required=True)
@@ -62,7 +68,16 @@ def main(argv: list[str]) -> int:
         stats = sweet_gate(a.dir / "pool.parquet", a.out or a.dir / "sweet-gate.json")
     elif a.cmd == "select":
         expect = [(x.split(":")[0], int(x.split(":")[1]), float(x.split(":")[2])) for x in a.expect]
-        stats = merge_pool(a.base, _tranches(a.tranche), a.out, expect)
+        over = {
+            k: v
+            for k, v in (
+                ("max_source_share", a.max_source_share),
+                ("max_region_share", a.max_region_share),
+            )
+            if v is not None
+        }
+        cfg = dataclasses.replace(PoolConfig(), **over)
+        stats = merge_pool(a.base, _tranches(a.tranche), a.out, expect, cfg)
         (a.out / "select-summary.json").write_text(json.dumps(stats, indent=1, sort_keys=True))
         stats.pop("allotments")
     else:
