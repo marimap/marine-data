@@ -19,7 +19,7 @@ from collections.abc import Iterable, Mapping
 
 SOURCE_ID = "coralscapes-v2"
 VERSION = "1.2.0"
-GITHUB = "https://github.com/reefsupport/marine-data"
+GITHUB = "https://github.com/marimap/marine-data"
 LABEL_MATCHING_URL = f"{GITHUB}/blob/main/docs/label-matching.md"
 LABEL_MATCHING_JSON_URL = f"{GITHUB}/blob/main/results/label-matching-v1.2.0.json"
 TAXONOMY = "3.1.0"

@@ -1,4 +1,4 @@
-# Reef Support bleaching masks (Tayrona) → RS-Benthic v1, condition axis.
+# MariMap bleaching masks (Tayrona) → RS-Benthic v1, condition axis.
 #
 # Not a taxonomy crosswalk — a pixel-value one. DualConditionMaskLoader combines two
 # mutually-exclusive binary rasters into one dense mask and writes their meaning into

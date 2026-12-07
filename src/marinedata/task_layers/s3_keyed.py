@@ -8,7 +8,7 @@ sha256), joined to ``metadata.parquet`` and the tree's ``labels/`` files by
 refuses those keys, and every read is an HTTPS GET held in memory (no disk), signed when a key
 resolves.
 
-Mask-derived payloads (Coralscapes semseg, Reef Support bleaching presence) decode the
+Mask-derived payloads (Coralscapes semseg, MariMap bleaching presence) decode the
 ``labels/masks/`` PNGs in memory — those are label files, never the imagery.
 
 The D-Z2 columns are unchanged (``sha256``, ``source_id``, ``label_origin`` + payload), so

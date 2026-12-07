@@ -135,7 +135,7 @@ def copy_digest(src: Path, dest: Path) -> str:
     return digest.hexdigest()
 
 
-DOWNLOAD_USER_AGENT = "marinedata/0.1 (+https://github.com/reefsupport/marine-data)"
+DOWNLOAD_USER_AGENT = "marinedata/0.1 (+https://github.com/marimap/marine-data)"
 """The one ``User-Agent`` literal for this package. :mod:`marinedata.fetch` already
 imports :data:`CHUNK_SIZE` from this module, so the reverse import — this module
 calling :func:`marinedata.fetch.get_stream` to avoid a second HTTP stack — would be

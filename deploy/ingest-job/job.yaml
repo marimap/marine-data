@@ -10,11 +10,11 @@ metadata:
   name: marinedata-ingest-batch
   labels:
     app.kubernetes.io/name: marinedata-ingest-batch
-    app.kubernetes.io/part-of: reefsupport
+    app.kubernetes.io/part-of: marimap
   annotations:
     # Bump this (or delete+recreate the Job — Jobs are immutable) for every real re-run
     # that isn't just a resume of the same attempt.
-    marinedata.reef.support/run: "1"
+    marinedata.marimap.com/run: "1"
 spec:
   backoffLimit: 3
   ttlSecondsAfterFinished: 604800 # 7 days — long enough for a maintainer to read the final log
@@ -22,7 +22,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: marinedata-ingest-batch
-        app.kubernetes.io/part-of: reefsupport
+        app.kubernetes.io/part-of: marimap
     spec:
       restartPolicy: Never
       priorityClassName: rs-jobs-low

@@ -225,7 +225,7 @@ def _author(a: dict) -> str:
 
 def bibtex(cff: dict, repo_id: str) -> str:
     title, version = cff.get("title", "marine-data"), cff.get("version")
-    authors = " and ".join(_author(a) for a in cff.get("authors", [])) or "Reef Support"
+    authors = " and ".join(_author(a) for a in cff.get("authors", [])) or "MariMap"
     year = str(cff.get("date-released", ""))[:4]
     key = re.sub(r"\W+", "_", f"{authors.split(' and ')[0]}_{title}_{year}".lower()).strip("_")
     url = cff.get("url") or f"https://huggingface.co/datasets/{repo_id}"
@@ -241,7 +241,9 @@ def bibtex(cff: dict, repo_id: str) -> str:
 
 def citation_block(cff: dict, infos: dict, repo_id: str) -> str:
     if not cff:
-        return "See `CITATION.cff` in the [GitHub repository](https://github.com/reefsupport/marine-data)."
+        return (
+            "See `CITATION.cff` in the [GitHub repository](https://github.com/marimap/marine-data)."
+        )
     lines = ["```bibtex", bibtex(cff, repo_id), "```"]
     cited = [(sid, i.get("citation")) for sid, i in infos.items() if i.get("citation")]
     if cited:

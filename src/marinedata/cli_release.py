@@ -790,8 +790,8 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
         "--flavour",
         choices=("open", "nc"),
         default=None,
-        help="REQUIRED. open = class-open sources (ungated repo reefsupport/marine-data); nc = the "
-        "restricted-nc delta (gated repo reefsupport/marine-data-nc). Writes "
+        help="REQUIRED. open = class-open sources (ungated repo marimap/marine-data); nc = the "
+        "restricted-nc delta (gated repo marimap/marine-data-nc). Writes "
         "<out>/releases/<release>/<flavour>/",
     )
     p_build.add_argument(

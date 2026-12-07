@@ -6,7 +6,7 @@
 
 schemas:
   - id: reef-support-labelbox
-    name: Reef Support Labelbox scheme
+    name: MariMap Labelbox scheme
     description: >
       The 5-label scheme used in our own annotation: Hard Coral, Soft Coral, Milleporid,
       Other Sessile Invertebrates, SCALE. Only Tayrona carries all five.

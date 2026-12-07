@@ -232,7 +232,7 @@ def test_commons_walk_filters_subcats_follows_continue_and_carries_licence() -> 
     assert d.fields["lat"] == 12.5 and d.labels["commons_category"] == "Underwater photographs"
     ad2 = make_adapter("commons-api", {"min_interval_s": 0})
     ad2._get = _commons_fake([])  # type: ignore[method-assign]
-    assert ad2.resolve_version() == v1 and "reef.support" in USER_AGENT
+    assert ad2.resolve_version() == v1 and "marimap.com" in USER_AGENT
 
 
 # ---- FathomNet dedupe + per-sample licence ----------------------------------------------

@@ -1,7 +1,7 @@
 release publish: DRY RUN (nothing is uploaded; add --go to upload)
   release     : v1.1
   flavour     : open
-  repo        : reefsupport/marine-data (dataset)
+  repo        : marimap/marine-data (dataset)
   tag         : v1.1
   folder      : <DIR>
   files       : 4 (1,512 bytes, 1.5 KB)

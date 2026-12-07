@@ -322,7 +322,7 @@ def test_coralnet_page_parsers():
 def test_binary_not_bleached_labels_share_one_rule(reg):
     """WP-7d (manager decision 2): a binary bleached / not-bleached split assessed no other
     condition, so its "healthy" class only asserts "not bleached". NOAA PIFSC's CORAL,
-    Roboflow's Healthy and Reef Support's non_bleached map by one rule: HEALTHY, never exact."""
+    Roboflow's Healthy and MariMap's non_bleached map by one rule: HEALTHY, never exact."""
     from marinedata.schema import Axis, Fidelity
 
     pairs = [

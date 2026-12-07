@@ -106,7 +106,7 @@ def test_every_coralscapes_edge_states_its_fidelity_and_d9_is_unmapped(registry)
 # ── D9 on rows: a frozen row is checked against the release it was built under ───────────────
 
 VOCAB = json.loads((Path(__file__).parent / "data" / "label_vocab.json").read_text())
-PUBLISHED = VOCAB["reefsupport/marine-data/coral-masks"]["coralscapes"]["labels"]
+PUBLISHED = VOCAB["marimap/marine-data/coral-masks"]["coralscapes"]["labels"]
 V1_0_RELEASE = "2.9.0"  # v1.0 was built after 2.9.0 (2026-10-05) and before 3.0.0
 D9_LABEL = "unknown hard substrate"
 RETARGETED_IN_4_0_0 = {

@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from marinedata.coralnet_labels import DETAIL_URL, LIST_URL, parse_detail, parse_list
 
 MIN_INTERVAL = 0.5  # seconds between request starts: at most 2 requests per second
-USER_AGENT = "marinedata-taxonomy/1.3 (+https://reef.support; public label pages only)"
+USER_AGENT = "marinedata-taxonomy/1.3 (+https://marimap.com; public label pages only)"
 _last = [0.0]
 
 

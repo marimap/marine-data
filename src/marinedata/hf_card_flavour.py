@@ -1,7 +1,7 @@
 """Per-flavour pieces of the dataset card (WP-L1b): licence header, gating, tables, recipes.
 
-``open`` -> ``reefsupport/marine-data`` (ungated, commercial use OK). ``nc`` ->
-``reefsupport/marine-data-nc`` (gated, the restricted-nc DELTA). The NC flavour is the open
+``open`` -> ``marimap/marine-data`` (ungated, commercial use OK). ``nc`` ->
+``marimap/marine-data-nc`` (gated, the restricted-nc DELTA). The NC flavour is the open
 repo and the nc repo used together (composed of both, non-commercial as a whole); the nc card
 says so in its gate prompt, its top notice and its body.
 """
@@ -15,7 +15,7 @@ NC_GATE_PROMPT = (
     "or anything derived from it (models, weights, embeddings, annotations), for any commercial "
     "purpose. Every source keeps its own licence (see LICENSE and the sources table in the "
     "README); you must also comply with each of them, including attribution. The combined set "
-    "(reefsupport/marine-data + reefsupport/marine-data-nc) is non-commercial as a whole. "
+    "(marimap/marine-data + marimap/marine-data-nc) is non-commercial as a whole. "
     "Sources outside this repo (no-derivatives, internal-only, unknown-licence) are not "
     "distributed here."
 )
@@ -68,10 +68,10 @@ def top_notice(flavour: str, repo_id: str) -> list[str]:
     return [
         "",
         "> **NON-COMMERCIAL, gated.** The NC flavour is composed of both the open and the "
-        "restricted options together: `reefsupport/marine-data` (open) + this repo "
+        "restricted options together: `marimap/marine-data` (open) + this repo "
         "(restricted-nc), used together under the non-commercial terms as a whole. This repo "
         "physically holds only the restricted-nc delta; alone or combined with "
-        "`reefsupport/marine-data` it may be used for non-commercial purposes only.",
+        "`marimap/marine-data` it may be used for non-commercial purposes only.",
         "",
     ]
 
@@ -86,7 +86,7 @@ def _attribution_table(sources: list[dict]) -> list[str]:
 
 def tail_sections(flavour: str, repo_id: str, sources: list[dict], takedown_url: str) -> list[str]:
     out = ["", "## Licence and attribution per source", "", *_attribution_table(sources)]
-    other = "reefsupport/marine-data"
+    other = "marimap/marine-data"
     if flavour != "open":  # restricted flavour only; the open card names no other repo
         out += [
             "",

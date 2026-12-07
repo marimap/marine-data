@@ -46,7 +46,7 @@ from .release_card import (
 )
 from .release_provenance import render_citation_cff, render_license, render_notice
 
-PRETTY_NAME = "Reef Support Marine Data"
+PRETTY_NAME = "MariMap Marine Data"
 REPO_CFF = Path(__file__).resolve().parents[2] / "CITATION.cff"
 V1_SPLITS = ("train", "validation", "test")
 V1_CONFIGS = {
@@ -60,7 +60,7 @@ TASK_IDS = ("semantic-segmentation", "instance-segmentation", "multi-class-image
 TAGS = (
     *BASE_TAGS, "coral", "benthic", "fish", "bleaching", "semantic-segmentation",
     "instance-segmentation", "object-detection", "image-classification", "taxonomy",
-    "reef-support",
+    "marimap",
 )  # fmt: skip
 TAGLINE = (
     "Underwater imagery with masks, boxes, points and image labels for coral-reef computer "
@@ -521,7 +521,7 @@ def render_v11_card(
         "## Licensing\n\nThe data are not under one licence. Every row records its `licence`, "
         "`annotation_licence` and `attribution`; the matrix lists each source. Combine sources "
         "only in ways each licence allows. `LICENSE` and `NOTICE` list the same notices. The "
-        "table records the licences as Reef Support read them from the primary sources and is "
+        "table records the licences as MariMap read them from the primary sources and is "
         "not legal advice.\n\n"
         + licence_matrix(v12.licence_rows(sources, extra) if has_v2 else sources)
         + f"\n\nCredits: {txt.MEOW} {txt.WORMS}",

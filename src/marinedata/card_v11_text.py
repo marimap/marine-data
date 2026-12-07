@@ -161,7 +161,7 @@ LIMITATIONS = (
     "(`roboflow-coral-bleaching-final-v6i`, `roboflow-coral-bleaching-general-v1-yolov8s`, "
     "`roboflow-coral-classification-copy-changed-v13i`, `roboflow-coral-reef-classification-v3i`). "
     "They are web-scraped photo sets re-shared on Roboflow. Their CC-BY-4.0 tag is the "
-    "uploader's claim, which Reef Support could not verify with the original photographers, and "
+    "uploader's claim, which MariMap could not verify with the original photographers, and "
     "third-party watermarks appear sporadically. Near-duplicate images across these four "
     "sources are reported by the dedup gate and are not removed. A fifth Roboflow fork "
     "is excluded from this release: its images are "
@@ -299,7 +299,7 @@ PERSONAL_OPEN = (
 )
 RAI = {
     "rai:dataCollection": (
-        "Compiled by Reef Support from the open image datasets listed in the `sources` config. "
+        "Compiled by MariMap from the open image datasets listed in the `sources` config. "
         "Each source is fetched from its primary location, pinned by its root digest in "
         "`provenance/release.lock.yaml` and verified against its checksums before use."
     ),

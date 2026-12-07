@@ -70,7 +70,7 @@ def test_v1_front_matter_is_exactly_the_hand_written_one(v1) -> None:
         facts,
         infos,
         flavour="open",
-        repo_id="reefsupport/marine-data",
+        repo_id="marimap/marine-data",
         pretty_name=facts["pretty_name"],
     )
     assert got == (DATA / "v1.0-card-front-matter.yaml").read_text().rstrip("\n")
@@ -101,7 +101,7 @@ def test_v1_tables_match_the_hand_written_card_modulo_whitespace(v1) -> None:
 def test_v1_card_renders_all_generated_sections(v1) -> None:
     facts, infos = v1
     cff = yaml.safe_load((REPO / "CITATION.cff").read_text())
-    card = render_card(facts, infos, repo_id="reefsupport/marine-data", cff=cff)
+    card = render_card(facts, infos, repo_id="marimap/marine-data", cff=cff)
     assert card.startswith("---\n" + (DATA / "v1.0-card-front-matter.yaml").read_text() + "---\n")
     for heading in (
         "## Dataset summary",

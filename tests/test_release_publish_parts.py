@@ -94,7 +94,7 @@ def test_vm_loop_one_part_per_call_card_alone_and_the_tag_on_the_card_commit(
     assert hub_sends(d, ["README.md"]) == ["README.md"]
     tags = [(a, kw) for n, a, kw in hub.api.calls if n == "create_tag"]
     assert len(tags) == 1 and len(hub.api.commits) == 2
-    assert tags[0][0] == ("reefsupport/marine-data",)
+    assert tags[0][0] == ("marimap/marine-data",)
     assert tags[0][1]["tag"] == "v1.1" and tags[0][1]["revision"] == hub.api.commits[1]
     assert re.fullmatch(r"[0-9a-f]{40}", tags[0][1]["revision"])
     assert hub.api.names()[-2:] == ["list_repo_refs", "create_tag"]  # the tag call uploads nothing
@@ -150,7 +150,7 @@ def test_nc_refuses_to_proceed_unless_the_repo_is_private(tmp_path, capsys, hub,
     hub.api = FakeApi(private=private)
     d = make_v11(tmp_path, flavour="nc")
     assert publish(d, "--go", "--part", "data:images", flavour="nc") == 1
-    assert "reefsupport/marine-data-nc is not private" in capsys.readouterr().err
+    assert "marimap/marine-data-nc is not private" in capsys.readouterr().err
     assert hub.api.names() == ["repo_info"]
 
 
@@ -158,7 +158,7 @@ def test_nc_goes_ahead_on_a_private_repo_and_checks_it_first(tmp_path, hub, toke
     d = make_v11(tmp_path, flavour="nc")
     assert publish(d, "--go", "--part", "data:images", flavour="nc") == 0
     assert hub.api.names() == ["repo_info", "list_repo_refs", "upload_large_folder"]
-    assert hub.api.calls[0][1:] == (("reefsupport/marine-data-nc",), {"repo_type": "dataset"})
+    assert hub.api.calls[0][1:] == (("marimap/marine-data-nc",), {"repo_type": "dataset"})
 
 
 @pytest.mark.parametrize("module", [rp, parts])

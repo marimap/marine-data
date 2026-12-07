@@ -17,7 +17,7 @@ from pathlib import Path
 from .shards import CardError
 from .v11_common import card_configs, front_matter
 
-DEFAULT_REPO = "reefsupport/marine-data"
+DEFAULT_REPO = "marimap/marine-data"
 
 
 @dataclass(frozen=True)

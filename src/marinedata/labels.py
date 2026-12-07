@@ -1,4 +1,4 @@
-"""Training label mapping for every published source (Hugging Face ``reefsupport/marine-data``).
+"""Training label mapping for every published source (Hugging Face ``marimap/marine-data``).
 
 The published masks carry each source's *native* ids, which collide across sources. This module
 turns them into fixed, comparable class ids per **scheme**:
@@ -20,7 +20,7 @@ label whose crosswalk condition is ``RECENTLY_DEAD`` / ``OLD_DEAD``, e.g. ``dead
 lists every deviation from the registry's published ``coarse`` column.
 
 >>> from datasets import load_dataset
->>> ds = load_dataset("reefsupport/marine-data", "coral-masks", split="train")
+>>> ds = load_dataset("marimap/marine-data", "coral-masks", split="train")
 >>> ds = ds.map(lambda row: remap_row(row, "benthic-coarse"))   # adds ``label`` (HxW uint8)
 
 ``is_dense(source)`` is False for own / seaview / CoralSCOP: there 255 means *unannotated*, not

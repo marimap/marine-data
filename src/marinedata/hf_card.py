@@ -23,7 +23,7 @@ from .hf_export import (
 from .privacy import policy as privacy_policy
 from .task_layers import hf_wiring as _tl
 
-LEGACY_PRETTY_NAME = "Reef Support coral-reef imagery v1"
+LEGACY_PRETTY_NAME = "MariMap coral-reef imagery v1"
 
 METADATA = "metadata"
 
@@ -180,7 +180,7 @@ def render_card(
         f"# {pretty_name}",
         *(top_notice(flavour, repo_id) if flavour else []),
         "",
-        f"Release `{release['release']}` of the Reef Support coral-reef imagery corpus: "
+        f"Release `{release['release']}` of the MariMap coral-reef imagery corpus: "
         f"{n_images} unique images from {len(sources)} sources, one frozen split shared by "
         "every task "
         f"(`SPLIT_MAP.json` sha256 `{release['split_map_sha256']}`).",

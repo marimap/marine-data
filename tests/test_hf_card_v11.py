@@ -22,19 +22,19 @@ from marinedata.release_card import load_context
 from marinedata.release_croissant import build_croissant, validate
 
 build, registry = _build, _registry  # the synthetic 12-table build of test_hf_export_v11
-REPO = {"open": "reefsupport/marine-data", "nc": "reefsupport/marine-data-nc"}
+REPO = {"open": "marimap/marine-data", "nc": "marimap/marine-data-nc"}
 FILES = ("README.md", "LICENSE", "NOTICE", "CITATION.cff")
 V1_OPEN = ["coral-masks", "scene-masks", "instance-masks", "fish-boxes"]
 FIXTURE = Path(__file__).parent / "data" / "v1.0-card-front-matter.yaml"
 CFF = {
     "cff-version": "1.2.0",
     "message": "If you use this dataset, please cite it as below.",
-    "title": "Reef Support Marine Data",
+    "title": "MariMap Marine Data",
     "type": "dataset",
     "version": "1.0.0",
     "date-released": "2026-10-07",
     "authors": [{"family-names": "Runhaar", "given-names": "Yohan"}],
-    "url": "https://huggingface.co/datasets/reefsupport/marine-data",
+    "url": "https://huggingface.co/datasets/marimap/marine-data",
 }
 
 

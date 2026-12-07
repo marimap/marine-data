@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--staged-root", type=Path, required=True)
     p.add_argument("--v1-dir", type=Path, required=True)
     p.add_argument("--hidden-test", type=Path, required=True)
-    p.add_argument("--prior-repo", default="reefsupport/marine-data")
+    p.add_argument("--prior-repo", default="marimap/marine-data")
     p.add_argument("--prior-revision", default="v1.1.0")
     p.add_argument("--prior-tree-json", type=Path, default=None, help="offline {path: sha256}")
     a = p.parse_args(argv)

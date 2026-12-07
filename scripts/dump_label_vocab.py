@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pyarrow.parquet as pq
 from huggingface_hub import HfApi, HfFileSystem
 
-REPOS = ("reefsupport/marine-data", "reefsupport/marine-data-nc")
+REPOS = ("marimap/marine-data", "marimap/marine-data-nc")
 LABEL_COLUMN = {
     "coral-masks": ("class_map", "source"),
     "coral-masks-machine": ("class_map", "source"),

@@ -213,7 +213,7 @@ def test_drop_excluded_omits_only_the_named_task(tmp_path):
 
 
 def test_default_repo_id_is_marine_data():
-    assert DEFAULT_REPO_ID == "reefsupport/marine-data"
+    assert DEFAULT_REPO_ID == "marimap/marine-data"
 
 
 def test_card_lists_excluded_configs_with_their_reason():

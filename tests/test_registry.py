@@ -277,7 +277,7 @@ def test_roboflow_attribution_added_where_confirmed(registry: Registry) -> None:
 def test_reef_support_seaview_labels_provenance_is_own(registry: Registry) -> None:
     """S21 (R2 Q8): annotation labour is ours; the mislabeled `partner` provenance is
     corrected to `own`. RESOLVED 2026-10-06 (Yohan): images are CC-BY-3.0 (González-Rivero
-    et al., UQ eSpace UQ_734799, attribution), masks CC-BY-4.0 Reef Support; the entry is
+    et al., UQ eSpace UQ_734799, attribution), masks CC-BY-4.0 MariMap; the entry is
     `open` with `legal_basis: licence` (the enum has no `licence+own`; the masks are
     documented in the citation)."""
     src = registry.source("reef-support-seaview-labels")
@@ -288,7 +288,7 @@ def test_reef_support_seaview_labels_provenance_is_own(registry: Registry) -> No
     assert src.licence.id == "CC-BY-3.0" and src.licence.flags.attribution_required
     assert src.licence.tier is not Tier.OWN
     assert src.citation and "10.14264/UQL.2019.930" in src.citation
-    assert "CC-BY-4.0" in src.citation and "Reef Support" in src.citation
+    assert "CC-BY-4.0" in src.citation and "MariMap" in src.citation
 
 
 def test_reefolution_legal_basis_stays_gated(registry: Registry) -> None:

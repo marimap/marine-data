@@ -189,9 +189,7 @@ def build_croissant(
     creators = [
         {"@type": "sc:Person", "name": _author(a)} for a in cff.get("authors", []) if _author(a)
     ]
-    creators.append(
-        {"@type": "sc:Organization", "name": "Reef Support", "url": "https://reef.support"}
-    )
+    creators.append({"@type": "sc:Organization", "name": "MariMap", "url": "https://marimap.com"})
     doc = {
         "@context": copy.deepcopy(CONTEXT),
         "@type": "sc:Dataset",
