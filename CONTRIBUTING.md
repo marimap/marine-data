@@ -1,7 +1,7 @@
 # Contributing
 
 The most valuable contribution is **a verified licence**, not a large upload. The registry records where each
-source lives and what it may be used for. The datasets Reef Support publishes are listed in the README.
+source lives and what it may be used for. The datasets MariMap publishes are listed in the README.
 
 ## Adding a source
 
@@ -142,9 +142,9 @@ measurement described specifically enough to check.
 
 ## Reporting data problems
 
-Use the issue forms: [label error](https://github.com/reefsupport/marine-data/issues/new?template=label_error.yml),
-[licence question](https://github.com/reefsupport/marine-data/issues/new?template=licence_question.yml) and
-[new source](https://github.com/reefsupport/marine-data/issues/new?template=new_source.yml). Identify a row by `config`,
+Use the issue forms: [label error](https://github.com/marimap/marine-data/issues/new?template=label_error.yml),
+[licence question](https://github.com/marimap/marine-data/issues/new?template=licence_question.yml) and
+[new source](https://github.com/marimap/marine-data/issues/new?template=new_source.yml). Identify a row by `config`,
 `source`, `split` and `image_sha256`, and do not attach images that show people. Mask values are class ids, so a mask looks
 almost black in an image viewer: decode it with the row's `class_map` before reporting an error.
 
@@ -163,7 +163,7 @@ Rights holders and people who appear in an image: follow the
 ### Setup and checks
 
 ```bash
-git clone https://github.com/reefsupport/marine-data && cd marine-data
+git clone https://github.com/marimap/marine-data && cd marine-data
 uv venv && uv pip install -e ".[all,ingest,hf,dev]"   # the install CI uses
 make ci                                               # lint, registry and label checks, pytest, e2e fixture
 ```

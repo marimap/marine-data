@@ -6,5 +6,5 @@ The covenant applies in issues, pull requests, discussions and every other space
 
 ## Enforcement
 
-Report unacceptable behaviour to [hello@reef.support](mailto:hello@reef.support). Reports are handled promptly and
+Report unacceptable behaviour to [hello@marimap.com](mailto:hello@marimap.com). Reports are handled promptly and
 treated as confidential. Maintainers apply the enforcement guidelines in the covenant.

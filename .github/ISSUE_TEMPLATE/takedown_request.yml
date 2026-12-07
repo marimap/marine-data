@@ -8,8 +8,8 @@ body:
       value: |
         This issue is public. Do not post personal details, and do not attach or link the image.
         If you appear in an image, if the request involves personal data, or if you would rather it were not public, write to
-        [hello@reef.support](mailto:hello@reef.support) instead. The steps are in the
-        [takedown procedure](https://github.com/reefsupport/marine-data/blob/main/SECURITY.md#takedown-requests).
+        [hello@marimap.com](mailto:hello@marimap.com) instead. The steps are in the
+        [takedown procedure](https://github.com/marimap/marine-data/blob/main/SECURITY.md#takedown-requests).
   - type: dropdown
     id: relationship
     attributes:

@@ -1,11 +1,12 @@
 # Changelog
 
 Release notes for `marine-data`: the registry and tooling in this repository, and the datasets published as
-[`reefsupport/marine-data`](https://huggingface.co/datasets/reefsupport/marine-data) on Hugging Face. Code history is in
+[`marimap/marine-data`](https://huggingface.co/datasets/marimap/marine-data) on Hugging Face. Code history is in
 git. The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Rebrand to MariMap.** Org and repo URLs (`marimap/marine-data`, `marimap/marine-data-nc`), contact (`hello@marimap.com`), licence holder (MariMap (Runhaar Ventures B.V.)), CC BY attribution (`MariMap, https://marimap.com`), User-Agent (`MariMapMarineData/1.0`), k8s labels (`part-of: marimap`, `marinedata.marimap.com/run`) and bibtex keys. Published schema ids (`reef-support-*`, `rs-*-v1`, `reef_support_own`) are unchanged for now; entries for past releases below keep their original names.
 - **Seatizen seg re-tiered, crosswalk wired, taxonomy 4.1.0 (mds-pool a1).** Zenodo 12819157 says `cc-by-4.0` in
   `license.id` but "non-commercial use" in its Usage Notes; the stricter wins, so `seatizen-seg` is T3_NONCOMMERCIAL /
   `restricted-nc` / redistribution unknown (held-out WIO eval only; ship-open denies it) until the authors clarify. It now

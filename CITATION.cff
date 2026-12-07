@@ -6,15 +6,15 @@ type: software
 version: "1.2.0"
 date-released: "2026-11-01"
 license: Apache-2.0
-url: "https://huggingface.co/datasets/reefsupport/marine-data"
-repository-code: "https://github.com/reefsupport/marine-data"
+url: "https://huggingface.co/datasets/marimap/marine-data"
+repository-code: "https://github.com/marimap/marine-data"
 authors:
-  - name: "Reef Support"
-    website: "https://reef.support"
+  - name: "MariMap"
+    website: "https://marimap.com"
 contact:
-  - name: "Reef Support"
-    email: "hello@reef.support"
-    website: "https://www.reef.support/contact"
+  - name: "MariMap"
+    email: "hello@marimap.com"
+    website: "https://marimap.com"
 keywords:
   - marine
   - coral reef
@@ -24,12 +24,12 @@ keywords:
   - licensing
 references:
   - type: data
-    title: "Reef Support Marine Data"
+    title: "MariMap Marine Data"
     version: "1.0"
     year: 2026
     authors:
-      - name: "Reef Support"
-    repository: "https://huggingface.co/datasets/reefsupport/marine-data"
+      - name: "MariMap"
+    repository: "https://huggingface.co/datasets/marimap/marine-data"
     notes: "Four Parquet configs: coral-masks, scene-masks, instance-masks, fish-boxes. Licences are set per source and recorded in every row."
   - type: conference-paper
     title: "The Coralscapes Dataset: Semantic Scene Understanding in Coral Reefs"

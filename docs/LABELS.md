@@ -7,7 +7,7 @@ registry design behind it: schemas, crosswalks and how fidelity is recorded.
 ## Training label mapping
 
 Every published source keeps its own native ids, and those ids collide across sources: pixel value 1 is `seagrass` in
-Coralscapes and `Hard Coral` in the Reef Support benthic masks. The `marinedata.labels` module maps each source onto one
+Coralscapes and `Hard Coral` in the MariMap benthic masks. The `marinedata.labels` module maps each source onto one
 of three **schemes**. A scheme is a fixed class list with fixed ids, shared by every source that can be mapped onto it,
 and 255 is the ignore value in all of them.
 
@@ -18,7 +18,7 @@ correction moves the tables on this page. The module needs numpy only. The defau
 | Scheme | Use |
 |---|---|
 | `benthic-coarse` | Benthic cover in six classes: hard coral, fire coral, soft coral, algae, abiotic and other fauna. It reuses the registry task of the same name. |
-| `coral-binary` | Coral against everything else. Combines every coral-annotated source, including the Reef Support masks. |
+| `coral-binary` | Coral against everything else. Combines every coral-annotated source, including the MariMap masks. |
 | `scene` | The eight SUIM classes: background waterbody, divers, plants, wrecks, robots, reefs and invertebrates, fish and vertebrates, sea-floor. Combines SUIM with the instance and box sources. |
 
 ```python
@@ -219,7 +219,7 @@ in `benthic-coarse`, rule 5). Everything else follows the registry.
 1. **Dead coral is ignored.** In `benthic-coarse` and `coral-binary`, a label whose crosswalk condition is
    `RECENTLY_DEAD` or `OLD_DEAD` (the `dead` alias) goes to 255. This covers the five dead coral classes of Coralscapes
    and `dead clam`; a dead label that is not coral follows the same rule. Coralscapes separates alive, dead and bleached
-   coral, while the Reef Support and Seaview masks record no condition, so ignoring dead pixels avoids contradictory
+   coral, while the MariMap and Seaview masks record no condition, so ignoring dead pixels avoids contradictory
    targets in joint training. Bleached coral is alive and counts as live cover in monitoring, so it stays `HC` /
    `CORAL`.
 2. **`unknown hard substrate` is ignored in every scheme.** Upstream defines this Coralscapes class as rocks, heavily
@@ -228,7 +228,7 @@ in `benthic-coarse`, rule 5). Everything else follows the registry.
    `algae covered substrate` maps to `ALGAE` (turf on dead substrate). The crosswalk places the first two at nodes
    coarser than every class, and the third on a transition node. `seagrass` stays 255 because no class matches it, and so do the non-benthic labels:
    water, dark, divers, transect tools and the transect line.
-4. **Reef Support and Seaview masks keep `HC` and `SC` as drawn.** They record no coral condition, so their `HC` can
+4. **MariMap and Seaview masks keep `HC` and `SC` as drawn.** They record no coral condition, so their `HC` can
    include recently dead colonies. Because of rule 1, no source labels dead coral as anything else, so the sources do not
    contradict each other.
 5. **Fish are ignored in `benthic-coarse`** (`ignore_nodes: [FISH]`): fish are not benthos, so they are 255 rather
