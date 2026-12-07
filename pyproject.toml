@@ -5,7 +5,7 @@ description = "Licence-aware registry and dataloaders for marine and coral-reef 
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-authors = [{ name = "Reef Support B.V." }]
+authors = [{ name = "MariMap (Runhaar Ventures B.V.)" }]
 keywords = ["marine", "coral-reef", "benthic", "dataset", "licence", "croissant"]
 dependencies = [
     "numpy>=1.24",  # marinedata.labels
@@ -86,8 +86,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/reefsupport/marine-data"
-Source = "https://github.com/reefsupport/marine-data"
+Homepage = "https://github.com/marimap/marine-data"
+Source = "https://github.com/marimap/marine-data"
 
 [project.scripts]
 marinedata = "marinedata.cli:main"

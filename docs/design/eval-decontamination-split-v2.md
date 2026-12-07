@@ -137,7 +137,7 @@ Size guards (CI fails, and a human narrows the rule in the yaml; nothing is sile
   #5 widens once to `platform in {auv, towed}` before it gives up.
 - Each holdout is ≤ 10% of the eligible corpus, and all holdouts together are ≤ 25%.
 Choice rationale: two realms far from the tropical-reef core (#2, #3) satisfy the "≥ 2 realms" criterion without removing
-Reef Support's Caribbean/Colombia data or Coralscapes (Red Sea) from training. DeepFish is the source holdout: fixed-camera
+MariMap's Caribbean/Colombia data or Coralscapes (Red Sea) from training. DeepFish is the source holdout: fixed-camera
 fish imagery with no S57 duplicate chain.
 
 ### 3.3 Allocator (group-size-aware, per stratum = `source_id`, shared groups as in `strata.py`)

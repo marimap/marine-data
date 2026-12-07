@@ -71,7 +71,7 @@ The claim is true and understated. `Millepora`: AGRRA surveys it as a stony cora
   contested: true
 ```
 
-`source_group` is opaque text. ReefSupport's canonical membership is the tree plus one flat concept-membership file for cross-clade groups (`hard_coral` = `HC` ∪ `MIL`, i.e. AphiaID 1363 ∪ 205902 — unreachable by single-parent traversal, which is the structural fact the whole design rests on). Comparability is then a query: any rollup whose contributing edges disagree on `source_group` is flagged non-comparable rather than silently pooled. This matters today — `registry/sources/coral-benthic.yaml` already carries `catami-1.4` (BenthicNet, Millepora-excluding) next to `coralnet-labelset` (both).
+`source_group` is opaque text. MariMap's canonical membership is the tree plus one flat concept-membership file for cross-clade groups (`hard_coral` = `HC` ∪ `MIL`, i.e. AphiaID 1363 ∪ 205902 — unreachable by single-parent traversal, which is the structural fact the whole design rests on). Comparability is then a query: any rollup whose contributing edges disagree on `source_group` is flagged non-comparable rather than silently pooled. This matters today — `registry/sources/coral-benthic.yaml` already carries `catami-1.4` (BenthicNet, Millepora-excluding) next to `coralnet-labelset` (both).
 
 **Turf is not a membership problem.** AGRRA scores the overgrowth ("do not put RUB, DCS or PAVE"); Reef Check scores the substrate beneath. Same pixel, different class, by *rule*. Model it as a `scoring_rule: overgrowth | underlying` field on the source, not as a concept.
 

@@ -41,7 +41,7 @@ paths are `coral-benthic.yaml` and `reef-support-own.yaml` unless noted.
   architectural, not access: `release/build.py`'s `build_release` keys every task row by
   `hashlib.file_digest(Path(sample.image))` — the sha256 of the **image file on disk**.
   Coralseg's images were never staged and have no `images_from` link to an
-  already-hashed Reef Support source (unlike rs_labelled, below), so there is no way to
+  already-hashed MariMap source (unlike rs_labelled, below), so there is no way to
   produce a valid sha256 key for a Coralseg mask row without opening the paired image —
   which the task-label rules forbid ("never the images"). This is a real
   contradiction between "keyed by sha256" and "never touch Coralseg's images", not a

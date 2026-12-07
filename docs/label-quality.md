@@ -198,7 +198,7 @@ is a different concept (§1) and is confirmed excluded from the bleaching-binary
 crosswalk (`registry/crosswalks/roboflow-bleaching-condition-hb.yaml`), while remaining in
 the health-binary crosswalk.
 
-## 6. Expert-audit protocol (500 samples; to be run by the Reef Support team)
+## 6. Expert-audit protocol (500 samples; to be run by the MariMap team)
 
 - **Files.**
   - `expert-audit-sheet.tsv` is **blind**: audit_id, sha, sample_key, split and blank expert columns.

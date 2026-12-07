@@ -8,7 +8,7 @@ body:
       value: |
         The most useful part of a suggestion is a verified licence. Link a primary source for it: a licence file, a dataset card,
         written permission, or a terms-of-use page, and say when you read it. A paper's phrasing or a hosting platform's default
-        is not enough. See "Adding a source" in [CONTRIBUTING.md](https://github.com/reefsupport/marine-data/blob/main/CONTRIBUTING.md).
+        is not enough. See "Adding a source" in [CONTRIBUTING.md](https://github.com/marimap/marine-data/blob/main/CONTRIBUTING.md).
         Do not upload or attach the data itself.
   - type: input
     id: name

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The registry records Reef Support's reading of primary sources. It is metadata, not legal advice, and the maintainers
+        The registry records MariMap's reading of primary sources. It is metadata, not legal advice, and the maintainers
         cannot give legal advice. For an entry that looks wrong or out of date, link the primary source (a licence file, a
         dataset card or a terms page) and say when you read it.
   - type: dropdown
