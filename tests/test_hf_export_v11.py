@@ -344,7 +344,7 @@ def test_open_tables_never_name_a_private_resource(registry, build):
     )
     assert_public_safe(text, "open")
     with pytest.raises(V11ExportError):
-        assert_public_safe("see reefsupport/marine-data-nc", "open")
+        assert_public_safe("see marimap/marine-data-nc", "open")
 
 
 def test_checksums_missing_is_an_error(tmp_path):

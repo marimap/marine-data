@@ -1,5 +1,5 @@
 {
- "reefsupport/marine-data-nc/coral-masks": {
+ "marimap/marine-data-nc/coral-masks": {
   "coralseg-ucsd-mosaics": {
    "kind": "class_map",
    "labels": [
@@ -28,7 +28,7 @@
    "rows": 4922
   }
  },
- "reefsupport/marine-data-nc/coral-masks-machine": {
+ "marimap/marine-data-nc/coral-masks-machine": {
   "coralscop-masks-rs": {
    "kind": "class_map",
    "labels": [
@@ -43,7 +43,7 @@
    "rows": 38928
   }
  },
- "reefsupport/marine-data/coral-masks": {
+ "marimap/marine-data/coral-masks": {
   "coralscapes": {
    "kind": "class_map",
    "labels": [
@@ -364,7 +364,7 @@
    "rows": 2696
   }
  },
- "reefsupport/marine-data/fish-boxes": {
+ "marimap/marine-data/fish-boxes": {
   "roboflow-aquarium": {
    "kind": "boxes",
    "labels": [
@@ -607,7 +607,7 @@
    "rows": 10611
   }
  },
- "reefsupport/marine-data/instance-masks": {
+ "marimap/marine-data/instance-masks": {
   "uiis": {
    "kind": "instances",
    "labels": [
@@ -795,7 +795,7 @@
    "rows": 10632
   }
  },
- "reefsupport/marine-data/scene-masks": {
+ "marimap/marine-data/scene-masks": {
   "suim": {
    "kind": "class_map",
    "labels": [

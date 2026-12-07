@@ -50,7 +50,7 @@ IMAGES, MASKS, PSEUDO_MASKS = "images", "masks", "coralscop-pseudo-masks"
 PSEUDO_TAG = "pseudo-label"
 REPO_EXTRA_FILES = ("README.md", "LICENSE", ".gitattributes")
 
-DEFAULT_REPO_ID = "reefsupport/marine-data"
+DEFAULT_REPO_ID = "marimap/marine-data"
 """D-A (2026-09-25, delegated): the public Hub repo id for this dataset."""
 
 DEFAULT_EXCLUDE_CONFIGS = ("coral-genus-caribbean",)
@@ -536,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         "--flavour",
         choices=("open", "nc"),
         default=None,
-        help="open -> reefsupport/marine-data, nc -> reefsupport/marine-data-nc; must match "
+        help="open -> marimap/marine-data, nc -> marimap/marine-data-nc; must match "
         "the --release-dir's RELEASE.json (default: that file's flavour; collect_rows stays "
         "unfiltered for its manifest check)",
     )

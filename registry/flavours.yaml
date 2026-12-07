@@ -2,15 +2,15 @@
 #   open -> ungated, commercial use OK, class `open` rows only.
 #   nc   -> gated, the `restricted-nc` DELTA only. open + nc together = "full" (non-commercial).
 # restricted-nd, internal-only, unknown and per-row-licence sources ship in neither flavour.
-takedown_url: https://github.com/reefsupport/marine-data/issues
+takedown_url: https://github.com/marimap/marine-data/issues
 
 flavours:
   open:
-    repo_id: reefsupport/marine-data
+    repo_id: marimap/marine-data
     profile: ship-open
     profiles: [ship-open, ship-commercial]
   nc:
-    repo_id: reefsupport/marine-data-nc
+    repo_id: marimap/marine-data-nc
     profile: ship-noncommercial
     profiles: [ship-noncommercial]
     # Frozen exceptions (D3, accepted 2026-10-15). The v1.0 nc repo already publishes two sources the

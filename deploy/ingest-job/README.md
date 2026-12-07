@@ -48,7 +48,7 @@ kubectl apply -k .
 Re-running `ingest-batch <specs_dir>` from step 0.1 with new/changed specs: update
 `registry/ingest-specs/`, then `kubectl apply -k .` again — Jobs are immutable, so if a Job
 with this name already exists and finished, delete it first (`kubectl -n rs-prod-jobs delete
-job marinedata-ingest-batch`) or bump `metadata.annotations["marinedata.reef.support/run"]`
+job marinedata-ingest-batch`) or bump `metadata.annotations["marinedata.marimap.com/run"]`
 and change `metadata.name` to avoid clobbering a Job you still want the logs from.
 
 ## 3. Watch progress

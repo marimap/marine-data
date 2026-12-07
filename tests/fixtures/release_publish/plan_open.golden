@@ -1,7 +1,7 @@
 release publish: DRY RUN (nothing is uploaded; add --go to upload)
   release     : v1.1
   flavour     : open
-  repo        : reefsupport/marine-data (dataset)
+  repo        : marimap/marine-data (dataset)
   tag         : v1.1
   folder      : <DIR>
   files       : 4 (1,512 bytes, 1.5 KB)
@@ -16,7 +16,7 @@ release publish: DRY RUN (nothing is uploaded; add --go to upload)
   this run    : every part, in this order
     data:coral-masks: 2 files, 1,200 bytes
     data:scene-masks: 1 file, 303 bytes
-    provenance: 3 files, 982 bytes: provenance/GATES.json, provenance/RELEASE.json, provenance/release.lock.yaml
+    provenance: 3 files, 978 bytes: provenance/GATES.json, provenance/RELEASE.json, provenance/release.lock.yaml
     card: 1 file, 9 bytes: README.md
     tag: v1.1 on the sha of the card commit (read from PUBLISH_STATE.json)
   visibility  : never changed by this command

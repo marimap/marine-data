@@ -227,7 +227,7 @@ def _sha256_tree(root: Path) -> dict[str, str]:
 # change here means a release output changed — regenerate deliberately, never blindly.
 GOLDEN_RELEASE = {
     "releases/wp4-e2e/open/RELEASE.json": (
-        "3431f469f7b467b6577044e3e40a0fbb6b389c5fe1a24722aebd3fab187ea367"
+        "8dd08971f439cb392c2aeb8307f31cf33530cf1758785b3577d7c752f18d9e54"
     ),
     "SPLIT_MAP.json": "383a640ac3afec6cf8c961388261d1a4fe0306e3fd90b6c26e928e6a513a4a48",
     "releases/wp4-e2e/open/tasks/pretrain-set.tsv": (

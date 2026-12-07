@@ -1,7 +1,7 @@
-pretty_name: Reef Support Marine Data
+pretty_name: MariMap Marine Data
 license: other
 license_name: per-source-open-licences
-license_link: https://huggingface.co/datasets/reefsupport/marine-data#licensing
+license_link: https://huggingface.co/datasets/marimap/marine-data#licensing
 language:
 - en
 task_categories:
@@ -34,7 +34,7 @@ tags:
 - semantic-segmentation
 - instance-segmentation
 - object-detection
-- reef-support
+- marimap
 configs:
 - config_name: coral-masks
   data_files:

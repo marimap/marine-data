@@ -133,7 +133,7 @@ def apply_v11(
     out["recordSet"] = [*recordsets, _match_types()]
     out["version"] = version
     out["description"] = (
-        f"Reef Support Marine Data v{version}: {len(facts['configs'])} configurations built from "
+        f"MariMap Marine Data v{version}: {len(facts['configs'])} configurations built from "
         f"{len(ctx['infos'])} source(s), each with a `<config>_splits` record set. Every row "
         f"carries its image_sha256 key; licence and attribution are in the sources record set. "
         f"Code: {GITHUB}."

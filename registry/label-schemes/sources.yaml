@@ -5,7 +5,7 @@
 version: 1
 sources:
   coralscapes:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: coral-masks
     kind: semantic
     crosswalk: coralscapes-39
@@ -53,7 +53,7 @@ sources:
       39: "dead clam"
 
   coralscapes-v2:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: semseg
     kind: semantic
     crosswalk: coralscapes-95
@@ -156,7 +156,7 @@ sources:
       94: "water surface"
       95: "xeniidae alive"
   reef-support-benthic-own:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: coral-masks
     kind: semantic
     crosswalk: reef-support-labelbox
@@ -166,7 +166,7 @@ sources:
       1: "Hard Coral"
       2: "Soft Coral"
   reef-support-seaview-labels:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: coral-masks
     kind: semantic
     crosswalk: reef-support-labelbox
@@ -176,7 +176,7 @@ sources:
       1: "Hard Coral"
       2: "Soft Coral"
   coralseg-ucsd-mosaics:
-    repo: reefsupport/marine-data-nc
+    repo: marimap/marine-data-nc
     config: coral-masks
     kind: semantic
     crosswalk: coralseg-ucsd-mosaics
@@ -187,7 +187,7 @@ sources:
       1: "Hard Coral"
       2: "Soft Coral"
   coralscop-masks-rs:
-    repo: reefsupport/marine-data-nc
+    repo: marimap/marine-data-nc
     config: coral-masks-machine
     kind: semantic
     crosswalk: coralscop-masks-rs
@@ -196,7 +196,7 @@ sources:
     ids:
       1: "coral"
   suim:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: scene-masks
     kind: semantic
     crosswalk: suim-8class
@@ -212,7 +212,7 @@ sources:
       6: "FV"
       7: "SR"
   uiis:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: instance-masks
     kind: instances
     crosswalk: usis-uiis
@@ -221,7 +221,7 @@ sources:
     labels: ["aquatic plants", "fish", "human divers", "reefs", "robots", "sea-floor", "wrecks/ruins"]
     box_config: fish-boxes
   uiis10k:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: instance-masks
     kind: instances
     crosswalk: usis-uiis
@@ -230,7 +230,7 @@ sources:
     labels: ["arthropoda", "corals", "fish", "garbage", "human", "mollusk", "plants", "reptiles", "robots", "ruins"]
     box_config: fish-boxes
   usis10k:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: instance-masks
     kind: instances
     crosswalk: usis-uiis
@@ -239,7 +239,7 @@ sources:
     labels: ["aquatic plants", "fish", "human divers", "reefs", "robots", "sea-floor", "wrecks/ruins"]
     box_config: fish-boxes
   roboflow-aquarium:
-    repo: reefsupport/marine-data
+    repo: marimap/marine-data
     config: fish-boxes
     kind: boxes
     crosswalk: roboflow-aquarium

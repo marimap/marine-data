@@ -26,7 +26,7 @@ from pathlib import Path
 
 API_BASE = "https://api.datamermaid.org/v1/summarysampleevents/"
 DEFAULT_RATE_LIMIT_HZ = 2.0
-_USER_AGENT = "reef-support-marine-data/1.0 (open dataset registry; WP-2d)"
+_USER_AGENT = "MariMapMarineData/1.0 (open dataset registry; WP-2d)"
 
 
 @dataclass(frozen=True)

@@ -31,9 +31,9 @@ SPLIT_ALIAS = {"val": "validation", "valid": "validation", "probe": "validation"
 SHORT = {"validation": "val"}
 SOURCE_COLUMNS = ("source", "source_id", "source_ids")
 DASH = "–"
-DEFAULT_REPO = "reefsupport/marine-data"
-GITHUB = "https://github.com/reefsupport/marine-data"
-CONTACT = "hello@reef.support"
+DEFAULT_REPO = "marimap/marine-data"
+GITHUB = "https://github.com/marimap/marine-data"
+CONTACT = "hello@marimap.com"
 DEFAULT_TEMPLATE = Path(__file__).resolve().parents[2] / "docs" / "card-template.md.tmpl"
 BASE_TAGS = ("marine", "coral-reef", "underwater", "biology", "ecology", "conservation")
 SPECIFIC_CATEGORY_TAGS = frozenset({"object-detection"})
@@ -268,7 +268,7 @@ def front_matter_dict(
         ),
         "source_datasets": datasets,
         "size_categories": [size_category(total)],
-        "tags": [*BASE_TAGS, *union("tags"), *task_tags, "reef-support"],
+        "tags": [*BASE_TAGS, *union("tags"), *task_tags, "marimap"],
         "configs": [
             {
                 "config_name": name,
@@ -317,7 +317,7 @@ LICENSING_INTRO = (
     "The data are not under one licence. Every row records its own `licence`, "
     "`annotation_licence` and `attribution`; the table lists each source with the licence its "
     "authors chose and the attribution it requires. Combine sources only in ways each licence "
-    "allows. The table records the licences as Reef Support read them from the primary sources "
+    "allows. The table records the licences as MariMap read them from the primary sources "
     "and is not legal advice."
 )
 PIN = (
@@ -378,7 +378,7 @@ def render_card(
     rid = release_id or rel.get("id")
     label = rel.get("label") or rid or "unreleased build"
     built = rel.get("built")
-    name = pretty_name or facts.get("pretty_name") or "Reef Support Marine Data"
+    name = pretty_name or facts.get("pretty_name") or "MariMap Marine Data"
     overrides = facts.get("licence_display") or {}
     shown = {sid: {**i, "_licence_display": overrides.get(sid)} for sid, i in infos.items()}
     splits = cb._split_columns(configs)

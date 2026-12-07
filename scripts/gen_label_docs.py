@@ -21,7 +21,7 @@ from marinedata.registry import Registry
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "LABELS.md"
-PUBLIC_REPO = "reefsupport/marine-data"
+PUBLIC_REPO = "marimap/marine-data"
 CONDITION_ALIASES = ("dead", "bleached")  # rows of the condition table
 
 # Meaning of the coral-binary classes (benthic-coarse names come from the rs-benthic-v1 schema,

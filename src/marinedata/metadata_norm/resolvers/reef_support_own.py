@@ -1,4 +1,4 @@
-"""Reef Support's own Colombian photo sets (benthic-own, bleaching): site, date, platform.
+"""MariMap's own Colombian photo sets (benthic-own, bleaching): site, date, platform.
 
 Tetes rows carry year precision only (PA-P2.2): ``year=2023``, ``date=null`` and
 ``date_precision=year``, because their only date source is the Labelbox ``dataset_name``

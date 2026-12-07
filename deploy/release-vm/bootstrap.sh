@@ -45,7 +45,7 @@
 
 set -Eeuo pipefail
 
-REPO_URL=${REPO_URL:-https://github.com/reefsupport/marine-data.git}
+REPO_URL=${REPO_URL:-https://github.com/marimap/marine-data.git}
 REPO_DIR=${REPO_DIR:-/opt/marine-data}
 LOCK_FILE=${LOCK_FILE:-release.lock.yaml}
 SPLIT_MAP_FILE=${SPLIT_MAP_FILE:-registry/SPLIT_MAP.json}

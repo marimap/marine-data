@@ -27,7 +27,7 @@ from datetime import date
 from pathlib import Path
 
 WORMS = "https://www.marinespecies.org/rest"
-USER_AGENT = "marinedata/0.1 (+https://github.com/reefsupport/marine-data)"
+USER_AGENT = "marinedata/0.1 (+https://github.com/marimap/marine-data)"
 MIN_INTERVAL_S = 0.5
 
 SNAPSHOT_COLUMNS = (

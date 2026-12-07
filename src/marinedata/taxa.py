@@ -30,7 +30,7 @@ from datetime import date
 OBIS_TAXON = "https://api.obis.org/v3/taxon"
 WORMS_BY_ID = "https://www.marinespecies.org/rest/AphiaRecordByAphiaID"
 WORMS_BY_NAME = "https://www.marinespecies.org/rest/AphiaRecordsByName"
-USER_AGENT = "marinedata/0.1 (+https://github.com/reefsupport/marine-data)"
+USER_AGENT = "marinedata/0.1 (+https://github.com/marimap/marine-data)"
 
 RANK_ORDER = (
     "Kingdom",

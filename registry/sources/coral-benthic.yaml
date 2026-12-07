@@ -115,7 +115,7 @@ sources:
           metric: "live-coral cover fidelity"
           delta: -30.0
           source: >
-            Reef Support production runs 2026-08 — six rs-ai runs across three
+            MariMap production runs 2026-08 — six rs-ai runs across three
             segmentation backbones collapsed to ~50% "unknown hard substrate" and
             ~32% "rubble" on non-Red-Sea footage, invariant to model capacity.
       caveats:

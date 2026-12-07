@@ -47,21 +47,21 @@
   "@type": "sc:Dataset",
   "conformsTo": "http://mlcommons.org/croissant/1.0",
   "name": "marine-data",
-  "description": "2 configuration(s) built from 2 source(s); every row carries its licence and attribution. Code: https://github.com/reefsupport/marine-data.",
-  "url": "https://huggingface.co/datasets/reefsupport/marine-data",
+  "description": "2 configuration(s) built from 2 source(s); every row carries its licence and attribution. Code: https://github.com/marimap/marine-data.",
+  "url": "https://huggingface.co/datasets/marimap/marine-data",
   "license": [
     "CC0-1.0"
   ],
-  "citeAs": "@misc{reef_support_marine_data_2026,\n  title = {marine-data},\n  author = {Reef Support},\n  year = {2026},\n  version = {1.2.0},\n  url = {https://huggingface.co/datasets/reefsupport/marine-data},\n}",
+  "citeAs": "@misc{marimap_marine_data_2026,\n  title = {marine-data},\n  author = {MariMap},\n  year = {2026},\n  version = {1.2.0},\n  url = {https://huggingface.co/datasets/marimap/marine-data},\n}",
   "creator": [
     {
       "@type": "sc:Person",
-      "name": "Reef Support"
+      "name": "MariMap"
     },
     {
       "@type": "sc:Organization",
-      "name": "Reef Support",
-      "url": "https://reef.support"
+      "name": "MariMap",
+      "url": "https://marimap.com"
     }
   ],
   "datePublished": "2026-11-01",
@@ -72,7 +72,7 @@
       "@id": "repo",
       "name": "repo",
       "description": "The dataset repository. sha256 is the digest of the sorted per-shard 'sha256  path' lines listed below.",
-      "contentUrl": "https://huggingface.co/datasets/reefsupport/marine-data/tree/main",
+      "contentUrl": "https://huggingface.co/datasets/marimap/marine-data/tree/main",
       "encodingFormat": "git+https",
       "sha256": "5cc917ad03f2012268b71a9da7f1c8ad959050d78419a053041934770a356818"
     },
@@ -80,7 +80,7 @@
       "@type": "cr:FileObject",
       "@id": "images/train-00000-of-00001.parquet",
       "name": "images/train-00000-of-00001.parquet",
-      "contentUrl": "https://huggingface.co/datasets/reefsupport/marine-data/resolve/main/data/images/train-00000-of-00001.parquet",
+      "contentUrl": "https://huggingface.co/datasets/marimap/marine-data/resolve/main/data/images/train-00000-of-00001.parquet",
       "contentSize": "35462 B",
       "encodingFormat": "application/x-parquet",
       "sha256": "c20ee71a549cc1427799fd4e80ea19e77de46b46e1cbe157ae5719e3bae006ee"
@@ -89,7 +89,7 @@
       "@type": "cr:FileObject",
       "@id": "images/validation-00000-of-00001.parquet",
       "name": "images/validation-00000-of-00001.parquet",
-      "contentUrl": "https://huggingface.co/datasets/reefsupport/marine-data/resolve/main/data/images/validation-00000-of-00001.parquet",
+      "contentUrl": "https://huggingface.co/datasets/marimap/marine-data/resolve/main/data/images/validation-00000-of-00001.parquet",
       "contentSize": "8904 B",
       "encodingFormat": "application/x-parquet",
       "sha256": "c120243a030be8b83dc9637b78db1e8267ea5e4168e888d48edd30504ba49aca"
@@ -98,7 +98,7 @@
       "@type": "cr:FileObject",
       "@id": "pretrain-set/train-00000-of-00001.parquet",
       "name": "pretrain-set/train-00000-of-00001.parquet",
-      "contentUrl": "https://huggingface.co/datasets/reefsupport/marine-data/resolve/main/data/pretrain-set/train-00000-of-00001.parquet",
+      "contentUrl": "https://huggingface.co/datasets/marimap/marine-data/resolve/main/data/pretrain-set/train-00000-of-00001.parquet",
       "contentSize": "3616 B",
       "encodingFormat": "application/x-parquet",
       "sha256": "27b4ec35913e97cb6b6cc48f95204e5060f10ed06ca06145b7ff53035648f49f"
@@ -107,7 +107,7 @@
       "@type": "cr:FileObject",
       "@id": "pretrain-set/validation-00000-of-00001.parquet",
       "name": "pretrain-set/validation-00000-of-00001.parquet",
-      "contentUrl": "https://huggingface.co/datasets/reefsupport/marine-data/resolve/main/data/pretrain-set/validation-00000-of-00001.parquet",
+      "contentUrl": "https://huggingface.co/datasets/marimap/marine-data/resolve/main/data/pretrain-set/validation-00000-of-00001.parquet",
       "contentSize": "2267 B",
       "encodingFormat": "application/x-parquet",
       "sha256": "3010aa1c52437c2ecbac30e495af5da2479cbe3c22b92ddae1e57e6d8266ab79"

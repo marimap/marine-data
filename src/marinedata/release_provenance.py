@@ -68,7 +68,7 @@ LICENCE_PREAMBLE = (
     "This dataset is not under one licence. Every source keeps the licence its authors chose; "
     "the notices below list each source with the annotation licence and the attribution it "
     "requires, and every `metadata` row repeats them. The Apache-2.0 licence of the marine-data "
-    "code does not cover the data. The notices record the licences as Reef Support read them "
+    "code does not cover the data. The notices record the licences as MariMap read them "
     "from the primary sources and are not legal advice."
 )
 NC_PREAMBLE = "This flavour may be used for non-commercial purposes only."
@@ -106,7 +106,7 @@ def render_notice(sources: list[dict], *, pretty_name: str) -> str:
 
     lines = [
         pretty_name,
-        "Copyright (c) Reef Support and the rights holders named below.",
+        "Copyright (c) MariMap (Runhaar Ventures B.V.) and the rights holders named below.",
         "",
         "This dataset redistributes material from the sources below. Keep the attribution each "
         "source requires when you redistribute it.",

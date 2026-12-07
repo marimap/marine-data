@@ -39,7 +39,7 @@ usage: create.sh --release-id ID --flavour open|nc --ref SHA [options]
   --split-map-file PATH  frozen split map inside the repo (default registry/SPLIT_MAP.json)
   --build-args "FLAGS"   extra flags for 'release build', e.g. "--decon"
   --export-args "FLAGS"  extra flags for hf_export, e.g. "--quality /data/quality.parquet"
-  --repo-url URL         default https://github.com/reefsupport/marine-data.git
+  --repo-url URL         default https://github.com/marimap/marine-data.git
   --print-only           write user-data and print the commands (default)
   --run                  run them: needs HCLOUD_TOKEN, --ssh-key, hcloud and a confirmation
   --yes                  skip the typed confirmation (still needs HCLOUD_TOKEN)

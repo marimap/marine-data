@@ -120,7 +120,7 @@ def test_croissant_generator_round_trips_a_synthetic_build(tmp_path: Path) -> No
     table = pa.table({"id": ["a", "b"], "label": ["x", "y"]})
     pq.write_table(table, config_dir / "train-00000-of-00001.parquet")
 
-    ctx = load_context(build_dir, repo_id="reefsupport/synthetic-test")
+    ctx = load_context(build_dir, repo_id="marimap/synthetic-test")
     out = tmp_path / "croissant.json"
     out.write_text(__import__("json").dumps(build_croissant(build_dir, ctx, name="synthetic")))
 

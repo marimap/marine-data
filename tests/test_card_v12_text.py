@@ -29,16 +29,16 @@ D7 = "V2 supersedes V1 for Coralscapes tasks; V1 configs are kept frozen for rep
 CFF = {
     "cff-version": "1.2.0",
     "message": "If you use this dataset, please cite it as below.",
-    "title": "Reef Support Marine Data",
+    "title": "MariMap Marine Data",
     "type": "dataset",
     "version": "1.0.0",
     "date-released": "2026-10-07",
     "authors": [{"family-names": "Runhaar", "given-names": "Yohan"}],
-    "url": "https://huggingface.co/datasets/reefsupport/marine-data",
+    "url": "https://huggingface.co/datasets/marimap/marine-data",
 }
 
 
-REPO = {"open": "reefsupport/marine-data", "nc": "reefsupport/marine-data-nc"}
+REPO = {"open": "marimap/marine-data", "nc": "marimap/marine-data-nc"}
 
 
 def _render(registry, build, root: Path, flavour: str = "open") -> tuple[str, dict]:
@@ -364,7 +364,7 @@ def test_gates_json_for_a_card_without_slots_is_ignored_with_a_warning(
     layout, _ = _layout(registry, build, flavour="open", shard_target_bytes=2000)
     export_v11(layout, tmp_path)
     write_card_files(
-        tmp_path, registry, flavour="open", repo_id="reefsupport/marine-data", cff=CFF,
+        tmp_path, registry, flavour="open", repo_id="marimap/marine-data", cff=CFF,
         released="2026-10-29", gates=GATES,
     )  # fmt: skip
     assert "--gates-json ignored" in capsys.readouterr().err
@@ -607,7 +607,7 @@ def test_the_v1_2_0_card_pins_the_corrected_statements(registry, build, tmp_path
 
 
 def test_licence_rows_name_the_citation_pointer_and_the_seaview_licences() -> None:
-    base = "Reef Support annotations on XL Catlin Seaview imagery"
+    base = "MariMap annotations on XL Catlin Seaview imagery"
     sources = [
         {"source_id": "coralscapes-v2", "attribution": "Coralscapes V2 (Apache-2.0)"},
         {

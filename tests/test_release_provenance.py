@@ -17,7 +17,7 @@ LOCK = {
 RELEASE = {
     "release": "v1.1",
     "flavour": "open",
-    "repo_id": "reefsupport/marine-data",
+    "repo_id": "marimap/marine-data",
     "lock_sha256": "e" * 64,
     "configs": {"images": {"splits": {"train": {"rows": 10}}}},
     "tasks": ["pretrain-set"],

@@ -101,7 +101,7 @@ def test_both_flavours_are_disjoint_and_ship_no_nd_internal_unknown(built) -> No
     for sid in ("nd1", "int1", "unk1"):
         assert not ((open_shas | nc_shas) & _shas(roots[sid]))
     meta = json.loads((rel / "nc" / "RELEASE.json").read_text())
-    assert meta["flavour"] == "nc" and meta["repo_id"] == "reefsupport/marine-data-nc"
+    assert meta["flavour"] == "nc" and meta["repo_id"] == "marimap/marine-data-nc"
     assert [s["id"] for s in meta["sources"]] == ["nc1"]
     assert meta["excluded_sources"]["class-restricted-nd"] == ["nd1"]
     assert meta["excluded_sources"]["class-internal-only"] == ["int1"]
@@ -135,8 +135,8 @@ def _card(flavour: str) -> str:
     release = {"release": "r1", "split_map_sha256": "0" * 64, "near_dup": _D(algorithm="dHash", pil_version="x"),
                "never_eval_near_dup_excluded": _D()}  # fmt: skip
     return render_card(summary, release, sources, pretty_name="X", flavour=flavour,
-                       repo_id="reefsupport/marine-data" + ("-nc" if flavour == "nc" else ""),
-                       takedown_url="https://github.com/reefsupport/marine-data/issues")  # fmt: skip
+                       repo_id="marimap/marine-data" + ("-nc" if flavour == "nc" else ""),
+                       takedown_url="https://github.com/marimap/marine-data/issues")  # fmt: skip
 
 
 def _header(card: str) -> str:
@@ -153,7 +153,7 @@ def test_open_card_snapshot() -> None:
     assert "marine-data-nc" not in card and "-nc repo" not in card and "gated" not in card
     assert "akedown" not in card and "## Contact" in card
     assert "## Excluded sources" in card and "restricted-nd" in card
-    assert "https://github.com/reefsupport/marine-data/issues" in card
+    assert "https://github.com/marimap/marine-data/issues" in card
 
 
 def test_nc_card_snapshot() -> None:
@@ -172,10 +172,10 @@ def test_nc_card_says_the_nc_flavour_is_open_plus_restricted_together() -> None:
     options together; the card names both repos and shows a snippet that loads both."""
     card = _card("nc")
     assert "composed of both the open and the restricted options together" in card
-    assert "`reefsupport/marine-data` (open) + this repo (restricted-nc)" in card
+    assert "`marimap/marine-data` (open) + this repo (restricted-nc)" in card
     assert "## The NC flavour: open + restricted-nc together" in card
-    assert 'load_dataset("reefsupport/marine-data", "images", split="train")' in card
-    assert 'load_dataset("reefsupport/marine-data-nc", "images", split="train")  # gated' in card
+    assert 'load_dataset("marimap/marine-data", "images", split="train")' in card
+    assert 'load_dataset("marimap/marine-data-nc", "images", split="train")  # gated' in card
     assert "concatenate_datasets([open_, restricted])" in card
     assert "extra_gated_prompt: " in _header(card)  # gating kept
 

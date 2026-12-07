@@ -17,7 +17,7 @@ from marinedata.flavours import flavour_spec
 from marinedata.release_lock import lock_sha256
 
 GOLDEN = Path(__file__).parent / "fixtures" / "release_publish" / "plan_open.golden"
-REPOS = {"open": "reefsupport/marine-data", "nc": "reefsupport/marine-data-nc"}
+REPOS = {"open": "marimap/marine-data", "nc": "marimap/marine-data-nc"}
 DEFAULT_GATES = ("licence", "dedup", "splits", "masks", "load", "card", "privacy", "croissant")
 LOCK_TEXT = "release_id: v1.1\nsources: []\n"
 TOKEN = "hf_tok-secret-value"
@@ -135,7 +135,7 @@ def test_default_dir_is_where_release_build_writes(tmp_path, capsys, hub):
 def test_nc_flavour_targets_the_nc_repo(tmp_path, capsys, hub):
     d = make_release(tmp_path, flavour="nc")
     assert publish("--dir", str(d), flavour="nc") == 0
-    assert "repo        : reefsupport/marine-data-nc (dataset)" in capsys.readouterr().out
+    assert "repo        : marimap/marine-data-nc (dataset)" in capsys.readouterr().out
 
 
 def test_flavour_specs_match_the_plan_mapping():
@@ -212,7 +212,7 @@ def test_malformed_gates_file_is_a_refusal(tmp_path, capsys, hub):
     [
         ({"flavour": "nc"}, "built as flavour 'nc', not 'open'"),
         ({"flavour": None}, "built as flavour None"),
-        ({"repo_id": "reefsupport/marine-data-nc"}, "targets 'reefsupport/marine-data-nc'"),
+        ({"repo_id": "marimap/marine-data-nc"}, "targets 'marimap/marine-data-nc'"),
         ({"release": "v1.0"}, "is release 'v1.0', not 'v1.1'"),
         ({"lock_sha256": ""}, "no lock_sha256"),
         ({"lock_sha256": "0" * 64}, "does not hash to the lock_sha256"),
@@ -290,8 +290,8 @@ def test_go_uploads_every_part_then_tags_the_card_commit(tmp_path, capsys, hub, 
         "create_tag",
     ]
     _, refs_args, refs_kwargs = hub.api.calls[0]
-    assert (refs_args, refs_kwargs) == (("reefsupport/marine-data",), {"repo_type": "dataset"})
-    base = {"repo_id": "reefsupport/marine-data", "repo_type": "dataset", "folder_path": str(d)}
+    assert (refs_args, refs_kwargs) == (("marimap/marine-data",), {"repo_type": "dataset"})
+    base = {"repo_id": "marimap/marine-data", "repo_type": "dataset", "folder_path": str(d)}
     sent = [kwargs for _, _, kwargs in hub.api.calls[1:5]]
     assert [{k: v for k, v in kw.items() if k != "allow_patterns" and k != "commit_message"}
             for kw in sent] == [base] * 4  # fmt: skip
@@ -303,7 +303,7 @@ def test_go_uploads_every_part_then_tags_the_card_commit(tmp_path, capsys, hub, 
     ]
     assert [name for name, args, _ in hub.api.calls if args] == ["list_repo_refs", "create_tag"]
     _, tag_args, tag_kwargs = hub.api.calls[5]
-    assert tag_args == ("reefsupport/marine-data",)
+    assert tag_args == ("marimap/marine-data",)
     assert tag_kwargs["tag"] == "v1.1" and tag_kwargs["revision"] == hub.api.commits[-1]
     assert hub.api.commits[-1] != hub.api.commits[0]  # the card commit, not the provenance one
     assert tag_kwargs["repo_type"] == "dataset" and tag_kwargs["exist_ok"] is False
@@ -334,7 +334,7 @@ def test_go_tag_failure_names_the_commit(tmp_path, capsys, hub, monkeypatch):
     d = make_release(tmp_path)
     assert publish("--dir", str(d), "--go") == 1
     err = capsys.readouterr().err
-    assert "uploaded reefsupport/marine-data" in err and "tag it by hand" in err
+    assert "uploaded marimap/marine-data" in err and "tag it by hand" in err
 
 
 def test_go_upload_error_is_reported_without_the_token(tmp_path, capsys, hub, monkeypatch):

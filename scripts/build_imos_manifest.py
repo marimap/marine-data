@@ -47,7 +47,7 @@ RULES: dict[str, dict] = {
 SQUIDLE = "https://squidle.org/api/media"
 # squidle.org answers 403 to the default Python-urllib agent (WP-6f pass 1); curl-like UA is fine
 _UA = {
-    "User-Agent": "reef-support-marinedata/1.0 (+https://reef.support)",
+    "User-Agent": "MariMapMarineData/1.0 (+https://marimap.com)",
     "Accept": "application/json",
 }
 _IMOS_PLATFORM = {"name": "name", "op": "ilike", "val": "%IMOS%"}

@@ -18,7 +18,7 @@
 # now `coarsened`, not `exact`. The card names the class "Healthy Hard Coral", but the
 # dataset is a binary bleached/not-bleached split: no other condition (pale, diseased,
 # dead) was ever assessed, so what the label actually asserts is "not bleached". That is
-# the same situation as Roboflow's `Healthy` and Reef Support's `non_bleached`, and one
+# the same situation as Roboflow's `Healthy` and MariMap's `non_bleached`, and one
 # rule now covers all three (tests/test_taxonomy.py asserts they agree).
 
 crosswalks:

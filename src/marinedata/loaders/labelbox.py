@@ -1,6 +1,6 @@
 """Labelbox NDJSON export reader.
 
-The format Reef Support's own annotations ship in: one JSON object per line, with
+The format MariMap's own annotations ship in: one JSON object per line, with
 projects → labels → annotations → objects. Objects carry either a mask reference or a
 geometry (line, polygon, point).
 
@@ -211,7 +211,7 @@ def _cross_check_classes(observed: frozenset[int], objects: list[dict], *, label
 
 @register_loader
 class LabelboxRgbMaskLoader(_HarmonizingLoader):
-    """Stitched RGB mask → indexed PNG, for Reef Support's own Labelbox exports
+    """Stitched RGB mask → indexed PNG, for MariMap's own Labelbox exports
     (``reef-support-benthic-own``, ``reef-support-seaview-labels``).
 
     The masks were rendered locally from the Labelbox export with a fixed 5-colour

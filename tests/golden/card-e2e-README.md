@@ -1,5 +1,5 @@
 ---
-pretty_name: Reef Support Marine Data
+pretty_name: MariMap Marine Data
 license: cc0-1.0
 language:
 - en
@@ -18,7 +18,7 @@ tags:
 - biology
 - ecology
 - conservation
-- reef-support
+- marimap
 configs:
 - config_name: images
   data_files:
@@ -73,21 +73,21 @@ dataset_info:
   dataset_size: 5883
 ---
 
-# Reef Support Marine Data
+# MariMap Marine Data
 
 **Underwater imagery with segmentation masks and bounding boxes for coral-reef computer vision, with the licence and attribution of every row recorded.**
 
 <p align="center">
-  <a href="https://github.com/reefsupport/marine-data"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-reefsupport%2Fmarine--data-181717?logo=github"></a>
-  <a href="https://reef.support"><img alt="reef.support" src="https://img.shields.io/badge/reef.support-0B6E99"></a>
-  <a href="https://huggingface.co/reefsupport"><img alt="Hugging Face organisation" src="https://img.shields.io/badge/Hugging%20Face-reefsupport-FFD21E?logo=huggingface&logoColor=black"></a>
+  <a href="https://github.com/marimap/marine-data"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-marimap%2Fmarine--data-181717?logo=github"></a>
+  <a href="https://marimap.com"><img alt="MariMap" src="https://img.shields.io/badge/MariMap-0B6E99"></a>
+  <a href="https://huggingface.co/marimap"><img alt="Hugging Face organisation" src="https://img.shields.io/badge/Hugging%20Face-marimap-FFD21E?logo=huggingface&logoColor=black"></a>
   <img alt="Licence: per source" src="https://img.shields.io/badge/licence-per%20source-blue">
   <img alt="Rows: 52" src="https://img.shields.io/badge/rows-52-2ea44f">
 </p>
 
 ## Dataset summary
 
-Reef Support Marine Data wp4-e2e collects two sources into two configurations. Every row carries its `licence` and `attribution`, so provenance stays attached to the pixels. The release is built with the [marine-data](https://github.com/reefsupport/marine-data) registry, which records the licence of every source before it is admitted.
+MariMap Marine Data wp4-e2e collects two sources into two configurations. Every row carries its `licence` and `attribution`, so provenance stays attached to the pixels. The release is built with the [marine-data](https://github.com/marimap/marine-data) registry, which records the licence of every source before it is admitted.
 
 The licences differ per source (CC0-1.0), so read [Licensing](#licensing) before you share or publish results.
 
@@ -100,7 +100,7 @@ The licences differ per source (CC0-1.0), so read [Licensing](#licensing) before
 | Size | 0.0 GB |
 | Sources | 2: e2e-src-a, e2e-src-b |
 | Version | wp4-e2e |
-| Code | [github.com/reefsupport/marine-data](https://github.com/reefsupport/marine-data) |
+| Code | [github.com/marimap/marine-data](https://github.com/marimap/marine-data) |
 
 ## Supported tasks
 
@@ -109,7 +109,7 @@ The licences differ per source (CC0-1.0), so read [Licensing](#licensing) before
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("reefsupport/marine-data", "images", split="train")
+ds = load_dataset("marimap/marine-data", "images", split="train")
 ```
 
 Configurations: `images`, `pretrain-set`. Each loads on its own.
@@ -125,7 +125,7 @@ Configurations: `images`, `pretrain-set`. Each loads on its own.
 
 Splits are the upstream splits where the source provides them, otherwise a deterministic 80/10/10 hash of `split_group`.
 
-Machine-readable metadata (Croissant) is served by the Hub at `https://huggingface.co/api/datasets/reefsupport/marine-data/croissant`. `marinedata release croissant` writes a richer file for a build, with per-field types and the sha256 of every shard.
+Machine-readable metadata (Croissant) is served by the Hub at `https://huggingface.co/api/datasets/marimap/marine-data/croissant`. `marinedata release croissant` writes a richer file for a build, with per-field types and the sha256 of every shard.
 
 ### images
 
@@ -189,7 +189,7 @@ results) and `provenance/release.lock.yaml` (pinned inputs) ship with the data.
 
 ## Licensing
 
-The data are not under one licence. Every row records its own `licence`, `annotation_licence` and `attribution`; the table lists each source with the licence its authors chose and the attribution it requires. Combine sources only in ways each licence allows. The table records the licences as Reef Support read them from the primary sources and is not legal advice.
+The data are not under one licence. Every row records its own `licence`, `annotation_licence` and `attribution`; the table lists each source with the licence its authors chose and the attribution it requires. Combine sources only in ways each licence allows. The table records the licences as MariMap read them from the primary sources and is not legal advice.
 
 | Source | In configs | Licence | Required attribution |
 |---|---|---|---|
@@ -200,16 +200,16 @@ The data are not under one licence. Every row records its own `licence`, `annota
 
 If you hold rights in an image, appear in one, or find a wrong label or licence, tell us:
 
-- **Public:** open a [takedown request](https://github.com/reefsupport/marine-data/issues/new?template=takedown_request.yml),
-  a [label error](https://github.com/reefsupport/marine-data/issues/new?template=label_error.yml) or a
-  [licence question](https://github.com/reefsupport/marine-data/issues/new?template=licence_question.yml) on GitHub.
-- **Private**, for example when the request involves personal data: write to hello@reef.support or use the
-  [contact page](https://www.reef.support/contact).
+- **Public:** open a [takedown request](https://github.com/marimap/marine-data/issues/new?template=takedown_request.yml),
+  a [label error](https://github.com/marimap/marine-data/issues/new?template=label_error.yml) or a
+  [licence question](https://github.com/marimap/marine-data/issues/new?template=licence_question.yml) on GitHub.
+- **Private**, for example when the request involves personal data: write to hello@marimap.com or use the
+  [contact page](https://marimap.com).
 
 Identify the rows by `image_sha256`, or by source and a description, and say what you ask for. We acknowledge a request
 within a few working days. An accepted request removes the rows from the next revision and from later builds. The
-[changelog](https://github.com/reefsupport/marine-data/blob/main/CHANGELOG.md) records the change without naming the
-requester. The full procedure is in [SECURITY.md](https://github.com/reefsupport/marine-data/blob/main/SECURITY.md).
+[changelog](https://github.com/marimap/marine-data/blob/main/CHANGELOG.md) records the change without naming the
+requester. The full procedure is in [SECURITY.md](https://github.com/marimap/marine-data/blob/main/SECURITY.md).
 
 ## Versions and changelog
 
@@ -224,21 +224,21 @@ Pin a version with `revision`:
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("reefsupport/marine-data", "images", split="train", revision="wp4-e2e")
+ds = load_dataset("marimap/marine-data", "images", split="train", revision="wp4-e2e")
 ```
 
 ## Citation
 
 ```bibtex
-@misc{reef_support_marine_data_2026,
+@misc{marimap_marine_data_2026,
   title = {marine-data},
-  author = {Reef Support},
+  author = {MariMap},
   year = {2026},
   version = {1.2.0},
-  url = {https://huggingface.co/datasets/reefsupport/marine-data},
+  url = {https://huggingface.co/datasets/marimap/marine-data},
 }
 ```
 
 ## Contact
 
-Questions about the data: [hello@reef.support](mailto:hello@reef.support) or the [GitHub repository](https://github.com/reefsupport/marine-data).
+Questions about the data: [hello@marimap.com](mailto:hello@marimap.com) or the [GitHub repository](https://github.com/marimap/marine-data).
