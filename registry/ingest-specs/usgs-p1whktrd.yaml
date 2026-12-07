@@ -1,0 +1,35 @@
+# USGS "Diver-based SfM imagery from coral reef restoration surveys, Lower Florida Keys" (doi:10.5066/P1WHKTRD) for
+# the unlabeled pretrain-pool (r2b). BLOCKED at registration: the only machine-readable image listings are
+# ScienceBase (Content-Signal ai-train=no -> reserved, D8) and the IDS viewer (robots Disallow /idsviewer/);
+# the release page on coastal.er.usgs.gov carries no file links. Kept so the policy verdict is on record.
+id: usgs-p1whktrd
+adapter: http-index
+access_class: open
+license: CC0-1.0
+licence_evidence: >-
+  Release XML https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/data/Coral_reef_restoration_imagery_metadata.xml
+  useconst "Creative Commons CC0 1.0 Universal" (public domain), read 2026-11-12 (mds-pool m1; agent check; human
+  reviewer pending). 39,480 images.
+attribution: "Johnson, S.A., Toth, L.T., Jenkins, C.M., and Lyons, E.O., 2025, USGS data release doi:10.5066/P1WHKTRD"
+citation: doi:10.5066/P1WHKTRD
+homepage: https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/
+version: "2025"
+params:
+  version: "2025"
+  list_url: https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/
+  license: CC0-1.0
+  evidence_url: https://coastal.er.usgs.gov/data-release/doi-P1WHKTRD/data/Coral_reef_restoration_imagery_metadata.xml
+  pool:
+    region: Florida
+    allowed_licences: [CC0-1.0]
+    split_group: "usgs-p1whktrd/{collection}"      # 11 collections (American Shoal ... Summerland Ledges)
+    attribution_fields: [citation, doi, license]
+harvest:
+  rate_limit_rps: 0.1
+  policy_hosts: [www.sciencebase.gov, cmgds.marine.usgs.gov, coastal.er.usgs.gov]
+  on_tdm_reserved: block-source
+measured:
+  items: 39480
+  method: release XML (mds-pool m1); bytes not measured
+  bytes_basis: 'not measured: blocked at policy (ScienceBase ai-train=no), no file listing'
+  date: '2026-11-12'

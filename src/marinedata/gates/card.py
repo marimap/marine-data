@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from ..pool_prev_shards import shard_bytes
 from . import GateResult, finish
 from .patch_base import PatchBase
 from .patch_checks import frozen_card_failures
@@ -106,7 +107,7 @@ def run_card_gate(
                     f"card says {rows} rows, the release has {want.get(split)}",
                 )
         if entry.get("download_size") is not None:
-            actual = sum(p.stat().st_size for p in shards.get(config, []))
+            actual = sum(shard_bytes(p) for p in shards.get(config, []))
             if int(entry["download_size"]) != actual:
                 fail(
                     "size_mismatch",

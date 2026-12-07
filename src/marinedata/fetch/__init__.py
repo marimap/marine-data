@@ -247,6 +247,10 @@ _API_CLIENTS: Mapping[str, Callable[[Source, Path, int], FetchResult]] = Mapping
         "copernicus-marine": _unimplemented_client("copernicus-marine"),
         "coralnet": _unimplemented_client("coralnet"),
         "atlantis": _unimplemented_client("atlantis"),
+        # pretrain-pool sources are fetched by `marinedata pool fetch` (pool_fetch.py),
+        # never through this dispatch; the names only declare the upstream API.
+        "pangaea": _unimplemented_client("pangaea"),
+        "dataverse": _unimplemented_client("dataverse"),
     }
 )
 

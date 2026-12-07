@@ -1,0 +1,40 @@
+# NCRMP Pacific photo-quadrats (Emulated-Inc repack of NCEI accessions) as unlabeled pretrain-pool imagery (r2b).
+# Images only: `points.csv` (point labels, 63 % robot-annotated) is never ingested as ground truth.
+# The images ship as sequential .tar shards (no central directory), so remote_zip does not apply.
+id: ncrmp-pacific-pool
+adapter: hf
+access_class: open
+license: CC0-1.0
+licence_evidence: >-
+  HF card https://huggingface.co/datasets/Emulated-Inc/sci-coral-reef-benthic-cover-new-island/raw/main/README.md:
+  front matter license: cc0-1.0 and "Sources (all CC0 1.0, NCEI ocean archive)" (read 2026-11-13; agent check; human
+  reviewer pending). The NCEI accession pages themselves were not read (NCEI explicit-PD line unresolved, mds-pool s4).
+attribution: >-
+  NOAA NCRMP, Ecosystem Sciences Division, Pacific Islands Fisheries Science Center (NCEI accessions 0317535, 0317785,
+  0317753, 0317534, 0317786, 0317752); repack by Emulated-Inc
+citation: "Ecosystem Sciences Division, PIFSC (2026). NCRMP Benthic Cover, NCEI Accession 0317464 (doi:10.25921/9abz-6e67) and image accessions. NOAA NCEI."
+homepage: https://huggingface.co/datasets/Emulated-Inc/sci-coral-reef-benthic-cover-new-island
+version: main
+params:
+  repo: Emulated-Inc/sci-coral-reef-benthic-cover-new-island
+  include: ["train-images-*.tar"]
+  exclude: ["points.csv", "categories.csv"]
+  pool:
+    region: US Pacific
+    allowed_licences: [CC0-1.0]
+    split_group: "ncrmp-pacific/{island}/{year}"   # from points.csv non-label columns (image, island, year, site)
+    labels_used: none
+    attribution_fields: [repo, ncei_accessions, license]
+harvest:
+  route: documented-api
+  api_hosts: [huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co]   # r5: 302 targets of /resolve
+  evidence_url: https://huggingface.co/docs/hub/datasets-downloading
+  rate_limit_rps: 1.0
+  policy_hosts: [huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co]
+  on_tdm_reserved: block-source
+measured:
+  items: 30995
+  method: points.csv distinct image names (mds-pool m1/s4, 2026-11-12); 32 train-images tar shards, 31.37 GB
+  bytes_basis: '32 tar shards, 31.37 GB declared (approximate; no download)'
+  date: '2026-11-12'
+disk_floor_gib: 36.0

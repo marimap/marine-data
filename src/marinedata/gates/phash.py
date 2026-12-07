@@ -89,7 +89,13 @@ class ImageRecord:
 
 def image_configs(build_dir: Path) -> dict[str, list[Path]]:
     """Configs that embed pixels: ``images`` alone when it exists (pixels are stored once)."""
-    found = {c: f for c, f in config_shards(build_dir).items() if "image" in shard_columns(f[0])}
+    from ..pool_prev_shards import is_stub
+
+    found = {}
+    for config, files in config_shards(build_dir).items():
+        real = [p for p in files if not is_stub(p)]  # a stub has no pixels
+        if real and "image" in shard_columns(real[0]):
+            found[config] = real
     return {"images": found["images"]} if "images" in found else found
 
 
@@ -153,28 +159,54 @@ def write_table(build_dir: Path, records: list[ImageRecord]) -> Path:
     return path
 
 
+def _table_records(path: Path, where: str = "phash.parquet") -> list[ImageRecord]:
+    import pyarrow.parquet as pq
+
+    return [
+        ImageRecord(
+            r["config"],
+            r["split"],
+            r["source_id"],
+            r["image_sha256"],
+            "",
+            int(r["phash"], 16),
+            where,
+        )
+        for r in pq.read_table(path).to_pylist()
+    ]
+
+
+def _stub_records(build_dir: Path) -> list[ImageRecord]:
+    """pHash records of the rows held as stubs, from ``phash-prev.parquet``; it must cover every
+    stub row (a gap raises: a skipped check never counts as passed)."""
+
+    from ..pool_prev_shards import PREV_PHASH, entries
+
+    if not entries(build_dir):
+        return []
+    path = Path(build_dir) / PREV_PHASH
+    if not path.is_file():
+        raise ValueError(f"{PREV_PHASH} is missing: the pHash of the stub rows is unknown")
+    records = _table_records(path)
+    want = sum(int(e["rows"]) for e in entries(build_dir).values())
+    if len({r.image_sha256 for r in records}) < want:
+        raise ValueError(f"{PREV_PHASH} covers {len(records)} of {want} stub rows")
+    return records
+
+
 def load_or_scan(build_dir: Path) -> list[ImageRecord]:
     """Records from ``phash.parquet`` when it covers every image row of the build, else a scan
-    (which rewrites it). ``digest`` is empty for rows read back from the table."""
+    (which rewrites it). ``digest`` is empty for rows read back from the table. Rows held as
+    stubs take their pHash from ``phash-prev.parquet`` and are never scanned."""
     import pyarrow.parquet as pq
 
     path = Path(build_dir) / PHASH_FILE
     shards = image_configs(build_dir)
-    expected = sum(sum(split_counts(files).values()) for files in shards.values())
+    stubs = _stub_records(build_dir)
+    expected = sum(sum(split_counts(files).values()) for files in shards.values()) + len(stubs)
     if path.is_file() and pq.ParquetFile(path).metadata.num_rows == expected:
-        return [
-            ImageRecord(
-                r["config"],
-                r["split"],
-                r["source_id"],
-                r["image_sha256"],
-                "",
-                int(r["phash"], 16),
-                "phash.parquet",
-            )
-            for r in pq.read_table(path).to_pylist()
-        ]
-    records = scan_images(build_dir)
+        return _table_records(path)
+    records = [*stubs, *scan_images(build_dir)]
     if records:
         write_table(build_dir, records)
     return records

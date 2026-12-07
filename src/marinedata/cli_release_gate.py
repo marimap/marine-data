@@ -100,6 +100,17 @@ def add_gate_parser(release_sub) -> None:
     )
     p.add_argument("--metadata", default=None, metavar="DIR", help=_METADATA_HELP)
     p.add_argument(
+        "--pool",
+        default=None,
+        metavar="DIR",
+        help="pretrain-pool gate (P1-P8, caps, decon) over DIR (pool.parquet, pool-context.json, "
+        "harvest-policy.json, *-emb.npy); merged into --gates, BUILD_DIR/GATES.json or "
+        "--release-dir/GATES.json (one is required; never the cwd)",
+    )
+    p.add_argument(
+        "--pool-config", default=None, metavar="YAML", help="default: registry/pool.yaml"
+    )
+    p.add_argument(
         "--gates",
         default=None,
         metavar="FILE",
@@ -130,6 +141,8 @@ def _line(result: GateResult, path: Path) -> str:
     verdict_word = "SKIPPED" if result.skipped is not None else "PASS" if result.passed else "FAIL"
     rows = f" rows={result.counts['rows']}" if "rows" in result.counts else ""
     why = f" ({result.skipped})" if result.skipped else ""
+    if result.not_applicable:
+        verdict_word, why = "PASS(not_applicable)", f" ({result.not_applicable})"
     return f"release gate {result.name}: {verdict_word}{rows} failures={result.counts.get('failures_total', 0)}{why} -> {path}"
 
 
@@ -164,7 +177,55 @@ def cmd_metadata_gate(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def pool_gates_path(args: argparse.Namespace) -> Path | None:
+    """Where the pool gate's GATES.json goes: --gates, else BUILD_DIR, else --release-dir; never
+    the cwd (None when none is given)."""
+    if args.gates:
+        return Path(args.gates)
+    for base in (args.build_dir, args.release_dir):
+        if base:
+            return Path(base) / GATES_FILE
+    return None
+
+
+def cmd_pool_gate(args: argparse.Namespace) -> int:
+    """``release gate --pool DIR``: the pretrain-pool gate, merged into GATES.json."""
+    from .gates import merge_gates_json
+    from .gates.pool import run_pool_gate
+    from .gates.pool_config import load_pool_config
+    from .gates.pool_load import PoolLoadError, load_inputs, read_rows
+
+    pool_dir = Path(args.pool)
+    try:
+        rows, inputs = read_rows(pool_dir), load_inputs(pool_dir)
+        result = run_pool_gate(rows, inputs, load_pool_config(args.pool_config))
+    except (PoolLoadError, OSError, ValueError) as exc:
+        print(f"release gate --pool: {exc}", file=sys.stderr)
+        return 1
+    gates = pool_gates_path(args)
+    if gates is None:
+        print(
+            "release gate --pool: give --release-dir DIR (or --gates FILE / BUILD_DIR); "
+            "GATES.json is never written to the current directory",
+            file=sys.stderr,
+        )
+        return 2
+    gates.parent.mkdir(parents=True, exist_ok=True)
+    merge_gates_json(gates, [result])
+    print(_line(result, Path(gates)))
+    verdicts = {k[8:]: v for k, v in result.counts.items() if str(k).startswith("verdict:")}
+    print("  " + " ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+    for key, why in sorted(result.counts.items()):
+        if str(key).startswith("not_applicable:"):
+            print(f"  {key[15:]} not_applicable (NOT a pass): {why}")
+    for text in result.failures[:10]:
+        print(f"  {text}", file=sys.stderr)
+    return 0 if result.passed else 1
+
+
 def cmd_release_gate(args: argparse.Namespace) -> int:
+    if getattr(args, "pool", None):
+        return cmd_pool_gate(args)
     if args.patch_of:
         return cmd_release_gate_patch(args)
     if wants_v11(args, v10_selected=bool(args.require_all or args.metadata or _selected(args))):

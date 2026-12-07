@@ -392,6 +392,26 @@ def test_one_failing_patch_gate_blocks_publish(tmp_path):
     assert publish_verdict(tmp_path)[1] == ["gate labelmap: missing"]
 
 
+def test_patch_metadata_table_inherits_from_prior_release(tmp_path):
+    res = run_patch_gate("metadata_table", tmp_path, PatchOptions(base=_base_stub()))
+    assert res.passed and res.counts["inherited_from"] == "v1.1.0"
+
+
+def test_patch_metadata_table_inherits_when_prior_has_no_verdict(tmp_path):
+    # the prior card/tree carry no metadata_table verdict (v1.2.0 never ran it): the mirrored
+    # dedup/privacy pattern reads no prior verdict, so the gate still passes as inherited
+    assert not (tmp_path / GATES_FILE).exists()
+    res = run_patch_gate("metadata_table", tmp_path, PatchOptions(base=_base_stub()))
+    assert res.passed and res.name == "metadata_table"
+
+
+def test_patch_metadata_table_runs_stock_when_patch_ships_table(tmp_path):
+    (tmp_path / "task_layers").mkdir()
+    (tmp_path / "task_layers" / "metadata.parquet").write_bytes(b"not parquet")
+    res = run_patch_gate("metadata_table", tmp_path, PatchOptions(base=_base_stub()))
+    assert not res.passed  # stock gate ran (and a bad table is a failed gate, not inherited)
+
+
 def _base_stub():
     return build_base("v1.1.0", PRIOR_TREE, _card_file())
 

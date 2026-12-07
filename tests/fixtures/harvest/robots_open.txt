@@ -1,0 +1,4 @@
+# open data host
+User-agent: *
+Disallow: /cgi-bin/
+Crawl-delay: 5

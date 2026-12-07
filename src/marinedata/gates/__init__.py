@@ -32,6 +32,9 @@ class GateResult:
     counts: dict[str, Any] = field(default_factory=dict)
     failures: list[str] = field(default_factory=list)
     skipped: str | None = None
+    not_applicable: str | None = None
+    """Why the gate does not apply to this build (a declared-unlabelled config, masks gate only).
+    The gate did not check anything and says so; ``passed`` is then true for publish."""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "failures", list(self.failures)[:MAX_FAILURES])
@@ -48,6 +51,8 @@ class GateResult:
         }
         if self.skipped is not None:
             out["skipped"] = self.skipped
+        if self.not_applicable is not None:
+            out["not_applicable"] = self.not_applicable
         return out
 
     to_json = to_dict
@@ -155,12 +160,27 @@ FAIL_CLOSED = ("privacy", "croissant")
 older ``release gate --all`` cannot weaken it: a gate absent from the file is a failure."""
 
 
-V11_REQUIRED = ("join", "frozen", "leak", "bytes_once", "splits_v11", "decon", "labelmap")
+V11_REQUIRED = (
+    "join",
+    "frozen",
+    "leak",
+    "bytes_once",
+    "splits_v11",
+    "decon",
+    "labelmap",
+    "metadata_table",
+)
 """Gates a v1.1.0 release (``task_layers/V11_TABLES.json`` or ``data/images`` in the directory, or
 any of these in GATES.json) must pass on top of :data:`FAIL_CLOSED`: G1 join, G2 frozen v1.0, G3
-leak, G4 bytes once, G6 splits, G7 decontamination, G9 labelmap (G5 is ``masks``, G8
-``croissant`` + ``privacy``). Absent or skipped is a problem, so a release that never ran them
-cannot publish."""
+leak, G4 bytes once, G6 splits, G7 decontamination, G9 labelmap, ``metadata_table``
+(built-table NULLs). G5 is ``masks``, G8 ``croissant`` + ``privacy``. Absent or skipped is a
+problem, so a release that never ran them cannot publish."""
+
+
+POOL = ("pool",)
+"""Gates of a ``pretrain-pool`` export (``release gate --pool``). Deliberately not part of
+:data:`REQUIRED` or :data:`V11_REQUIRED`: a release without the pool config does not run it. Once
+``pool`` is in GATES.json it is required like any other gate that ran (see :data:`REQUIRED`)."""
 
 
 def _is_v11(directory: Path, entries: Mapping) -> bool:
@@ -216,6 +236,7 @@ __all__ = [
     "FAIL_CLOSED",
     "GATES_FILE",
     "MAX_FAILURES",
+    "POOL",
     "REQUIRED",
     "SUMMARY_KEY",
     "V11_REQUIRED",

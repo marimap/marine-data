@@ -55,7 +55,9 @@ def _splits(b: Path, o: GateOptions) -> GateResult:
 def _masks(b: Path, o: GateOptions) -> GateResult:
     from .masks import run_masks_gate
 
-    return run_masks_gate(b, empty_threshold=o.empty_threshold, v1_dir=o.v1_dir)
+    return run_masks_gate(
+        b, empty_threshold=o.empty_threshold, v1_dir=o.v1_dir, release_dir=o.release_dir
+    )
 
 
 def _privacy(b: Path, o: GateOptions) -> GateResult:

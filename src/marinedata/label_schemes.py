@@ -240,17 +240,23 @@ def _walk(
 
 
 def _class_of_node(
-    spec: SchemeSpec, node: str, ancestors: Callable[[str], tuple[str, ...]] = _live_ancestors
+    spec: SchemeSpec,
+    node: str,
+    ancestors: Callable[[str], tuple[str, ...]] = _live_ancestors,
+    *,
+    honor_ignore: bool = True,
 ) -> str | None:
     """Rule resolution: the nearest matching node wins (self, then ancestors).
 
     A node that is an ancestor of a rule node of a *different* class is coarser than the target
     vocabulary and abstains (``None``) rather than being forced into a class. ``ancestors`` is the
     node tree to walk: the live registry's, or a past release's (:meth:`TaxonomyRelease.ancestors`).
+    ``honor_ignore=False`` skips the scheme's ``ignore_nodes`` (the registry's published ``coarse``
+    never had them).
     """
     chosen: str | None = None
     for hit in _walk(node, ancestors):
-        if hit in spec.ignore_nodes:
+        if honor_ignore and hit in spec.ignore_nodes:
             return None
         chosen = next((c for c, nodes in spec.rules.items() if hit in nodes), None)
         if chosen is not None:
@@ -263,7 +269,21 @@ def _class_of_node(
     return chosen
 
 
-def _crosswalk_class(spec: SchemeSpec, src: SourceSpec, label: str, options: Options) -> str | None:
+def _condition_excluded(src: SourceSpec, label: str, options: Options) -> bool:
+    """True when the label's crosswalk condition is under ``exclude_conditions``."""
+    edge = _registry().crosswalk(src.crosswalk).edge(label)
+    condition = edge.targets.get(Axis.CONDITION) if edge is not None else None
+    return bool(condition and options.exclude_conditions.intersection(_walk(condition)))
+
+
+def _crosswalk_class(
+    spec: SchemeSpec,
+    src: SourceSpec,
+    label: str,
+    options: Options,
+    *,
+    honor_ignore: bool = True,
+) -> str | None:
     """Class of ``label`` through crosswalk -> taxon (-> condition) -> scheme rules."""
     edge = _registry().crosswalk(src.crosswalk).edge(label)
     taxon = edge.targets.get(Axis.TAXON) if edge is not None else None
@@ -274,7 +294,7 @@ def _crosswalk_class(spec: SchemeSpec, src: SourceSpec, label: str, options: Opt
     condition = edge.targets.get(Axis.CONDITION)
     if condition and options.exclude_conditions.intersection(_walk(condition)):
         return None
-    return _class_of_node(spec, taxon)
+    return _class_of_node(spec, taxon, honor_ignore=honor_ignore)
 
 
 def _check_label(src: SourceSpec, label: str) -> None:
@@ -297,7 +317,10 @@ def resolve_class(
         return None
     override = spec.source_overrides.get(source, {})
     if label in override:  # null -> 255
-        return override[label]
+        chosen = override[label]
+        if chosen is not None and _condition_excluded(src, label, options):
+            return None  # an override picks the class, never lifts a condition exclusion
+        return chosen
     if spec.labels is not None:  # explicit by-name table
         if label in spec.labels:
             return spec.labels[label]
@@ -310,7 +333,9 @@ def resolve_class(
 def registry_class(
     source: str, label: str, scheme: str, *, release: TaxonomyRelease | None = None
 ) -> str | None:
-    """What the registry alone gives: crosswalk -> taxon -> class, with no scheme overrides.
+    """What the registry alone gives: crosswalk -> taxon -> class.
+
+    No scheme overrides and no ``ignore_nodes`` apply.
 
     No default condition exclusions apply either. This is the column the registry publishes as
     ``coarse`` (for ``benthic-coarse``), so ``remap_row`` validates a row against it, not against
@@ -324,8 +349,12 @@ def registry_class(
         return resolve_class(source, label, scheme, Options())
     if release is not None:
         taxon = release.taxon(src.crosswalk, label)
-        return None if taxon is None else _class_of_node(spec, taxon, release.ancestors)
-    return _crosswalk_class(spec, src, label, Options())
+        return (
+            None
+            if taxon is None
+            else _class_of_node(spec, taxon, release.ancestors, honor_ignore=False)
+        )
+    return _crosswalk_class(spec, src, label, Options(), honor_ignore=False)
 
 
 # ── taxonomy releases: a row is checked against the release it was built under ────────────────

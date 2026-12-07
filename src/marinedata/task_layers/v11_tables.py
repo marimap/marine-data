@@ -53,6 +53,7 @@ from typing import Any
 from ..annotation_schema import TABLES
 from ..label_schemes import current_taxonomy_version
 from ..licence_class import coerce_class, resolve_row_class
+from ..metadata_norm.resolvers.join import fill_values, location_sensitive_sources
 from ..registry import Registry
 from .configs.common import ConfigResult, _attrs
 from .configs.constants import MASK_CONFIG_BY_SOURCE
@@ -217,6 +218,17 @@ class V11Inputs:
     """``v1.0 config -> image_sha256`` of the frozen v1.0 tree (``--v1-dir``): an image keeps a v1.0
     ``bytes_config`` only when its sha is here; every other image goes to ``images``. A mask keeps
     its v1.0 ``mask_config`` on the same test, else the export embeds it."""
+    quality_by_sha: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """``image_sha256 -> quality.parquet row`` (``--quality``): fills ``min_side``, ``q_*``,
+    ``quality_flags`` (fill-only). Empty without ``--quality``: every ``q_*`` is null."""
+    meow_polygons: Sequence[Any] = ()
+    """MEOW features (``--meow``): ``meow_*`` is classified from lat/lon (fill-only); none: null."""
+    resolved: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """``image_sha256 -> resolved columns`` (``--metadata-dir``, :func:`load_resolved`): joined
+    fill-only onto the spine rows, ``join_layout`` semantics."""
+    metadata_inputs: Mapping[str, Any] = field(default_factory=dict)
+    """What the build was given (``quality`` / ``meow`` / ``metadata_dir`` paths and
+    ``allow_null_quality``), recorded in ``V11_TABLES.json`` for the metadata table gate."""
 
 
 def inputs_from_build(
@@ -224,6 +236,8 @@ def inputs_from_build(
     split_map: Any, dedup_groups: str | Path | None = None, allow_unsplit: bool = False,
     digest: Callable[[Path], str] | None = None, privacy_withheld: Iterable[str] = (),
     v1_config_shas: Mapping[str, Collection[str]] | None = None,
+    quality: str | Path | None = None, meow: str | Path | None = None,
+    metadata_dir: str | Path | None = None, allow_null_quality: bool = False,
 ) -> V11Inputs:  # fmt: skip
     """:class:`V11Inputs` from what ``build_release`` already holds. ``v1_config_shas`` is the
     v1.0 tree's ``{config: shas}`` (:func:`load_v1_config_shas`); ``None`` (no tree) is refused
@@ -236,7 +250,31 @@ def inputs_from_build(
         from ..dedup.groups import load_groups
 
         near = load_groups(dedup_groups)[0]
+    quality_by_sha: dict[str, Mapping[str, Any]] = {}
+    if quality is not None:
+        import pyarrow.parquet as pq
+
+        quality_by_sha = {r["image_sha256"]: r for r in pq.read_table(quality).to_pylist()}
+    polygons: Sequence[Any] = ()
+    if meow is not None:
+        from ..geo_meow import load_meow_polygons
+
+        polygons = load_meow_polygons(Path(meow))
+    resolved: Mapping[str, Mapping[str, Any]] = {}
+    if metadata_dir is not None:
+        from ..metadata_norm.resolvers.join import load_resolved
+
+        resolved = load_resolved(metadata_dir)
     return V11Inputs(
+        quality_by_sha=quality_by_sha,
+        meow_polygons=tuple(polygons),
+        resolved=resolved,
+        metadata_inputs={
+            "quality": str(quality) if quality is not None else None,
+            "meow": str(meow) if meow is not None else None,
+            "metadata_dir": str(metadata_dir) if metadata_dir is not None else None,
+            "allow_null_quality": bool(allow_null_quality),
+        },
         taxonomy_version=taxonomy_version or current_taxonomy_version(),
         roots={sid: Path(root) for sid, root in roots.items()},
         split_of={sha: split for m in manifests for sha, split in m.rows},
@@ -320,6 +358,11 @@ def _plain(value: Any) -> Any:
     return value.isoformat() if isinstance(value, (dt.date, dt.datetime)) else value
 
 
+_QUALITY_COLUMNS = (
+    "min_side", "q_blur", "q_clip_lo", "q_clip_hi", "q_uiqm", "q_entropy", "q_blank"
+)  # fmt: skip
+"""The ``quality.parquet`` columns copied verbatim onto the ``metadata`` row."""
+
 _NOT_FROM_TREE = frozenset(
     {
         "image_sha256", "source_id", "split", "lat", "lon", "location_generalized",
@@ -346,6 +389,29 @@ def _spine_row(base: Mapping[str, Any], rec: Mapping[str, Any], source_id: str, 
     return row
 
 
+def _fill_quality_meow(row: Mapping[str, Any], inputs: V11Inputs) -> dict:
+    """``row`` with ``min_side`` / ``q_*`` / ``quality_flags`` filled from ``--quality`` and
+    ``meow_*`` classified from lat/lon, by the rule of ``build_rows``; fill-only: a value already
+    on the row stays."""
+    out = dict(row)
+    q = inputs.quality_by_sha.get(out.get("image_sha256"))
+    if q:
+        found = {c: q.get(c) for c in _QUALITY_COLUMNS}
+        found["quality_flags"] = ",".join(q.get("flags") or []) or None
+        out = {k: (found[k] if out.get(k) is None and found.get(k) is not None else v)
+               for k, v in out.items()}  # fmt: skip
+    lat, lon = out.get("lat"), out.get("lon")
+    if inputs.meow_polygons and lat is not None and lon is not None:
+        from ..geo_meow import classify
+
+        hit = classify(lat, lon, inputs.meow_polygons)
+        found = {"meow_realm": hit.realm, "meow_province": hit.province,
+                 "meow_ecoregion": hit.ecoregion}  # fmt: skip
+        out = {k: (found[k] if out.get(k) is None and found.get(k) is not None else v)
+               for k, v in out.items()}  # fmt: skip
+    return out
+
+
 def _sha_keyed_row(rec: Mapping[str, Any], source: Any, source_id: str, inputs) -> dict:
     """A bare ``image_sha256``-keyed index (no ``stem`` + ``partition`` / ``image_path``, so no
     file to hash): the record as stored, the pre-PR-M behaviour."""
@@ -361,7 +427,7 @@ def _sha_keyed_row(rec: Mapping[str, Any], source: Any, source_id: str, inputs) 
             per_row=bool(source.licence_per_row),
         ),
     )  # fmt: skip
-    return row
+    return _fill_quality_meow(row, inputs)
 
 
 def _tree_rows(
@@ -396,10 +462,11 @@ def _tree_rows(
             f"{source_id}: the staged enumeration and metadata.parquet disagree"
         )
     refs = [ImageRef(e.sha256, source_id, e.path, "", e.group) for e in entries]
-    base = {
-        r["image_sha256"]: r
-        for r in build_rows(refs, registry, Path(root), {}, source_roots={source_id: Path(root)})
-    }
+    built = build_rows(
+        refs, registry, Path(root), inputs.quality_by_sha, inputs.meow_polygons,
+        source_roots={source_id: Path(root)},
+    )  # fmt: skip
+    base = {r["image_sha256"]: r for r in built}
     rows, mismatched = [], []
     for entry, rec in zip(entries, records, strict=True):
         stored = str(rec.get("image_sha256") or "").lower()
@@ -418,6 +485,17 @@ def _tree_rows(
     return rows, {e.sha256: e.group for e in entries}, counts
 
 
+def _join_resolved(row: dict, inputs: V11Inputs, no_geo: frozenset[str]) -> dict:
+    """The resolver join (``join_layout`` semantics) on one spine row: region / year / date and
+    the other resolved columns fill the nulls, no value is replaced and a location-sensitive
+    source keeps its own geo. The ``meow_*`` / ``q_*`` fill follows, so a resolved lat/lon is
+    classified too."""
+    found = inputs.resolved.get(row["image_sha256"])
+    if found:
+        row = fill_values(row, found, row.get("source_id") in no_geo)
+    return _fill_quality_meow(row, inputs)
+
+
 def _metadata_rows(
     registry: Registry, inputs: V11Inputs
 ) -> tuple[dict[str, dict], dict[str, str], dict[str, dict[str, int]]]:
@@ -427,6 +505,7 @@ def _metadata_rows(
     walk: dict[str, str] = {}
     by_source: dict[str, dict[str, int]] = {}
     v1 = inputs.v1_config_shas
+    no_geo = location_sensitive_sources(registry) if inputs.resolved else frozenset()
     order = sorted(inputs.roots, key=lambda s: (source_bytes_config(s, v1) == IMAGES_CONFIG, s))
     for source_id in order:  # v1.0-embedded sources first: their config holds the bytes
         rows, groups, counts = _tree_rows(
@@ -437,7 +516,7 @@ def _metadata_rows(
         added = 0
         for row in rows:
             if row["image_sha256"] not in seen:
-                seen[row["image_sha256"]] = row
+                seen[row["image_sha256"]] = _join_resolved(row, inputs, no_geo)
                 added += 1
         shared = len({r["image_sha256"] for r in rows}) - added
         by_source[source_id] = {**counts, "rows": added, "shared": shared}
@@ -623,6 +702,7 @@ def write_v11_report(
     out_dir: str | Path,
     *,
     staged_layers: Sequence[Mapping[str, Any]] | None = None,
+    metadata_inputs: Mapping[str, Any] | None = None,
 ) -> Path:
     """``V11_TABLES.json`` next to the tables: taxonomy version, rows / images / unsplit rows per
     table and the withheld counts: images (split-map and privacy), split-map groups and images by
@@ -633,6 +713,8 @@ def write_v11_report(
     report = dict(meta.notes.get("report", {})) if meta is not None else {}
     if staged_layers is not None:
         report["staged_layers"] = [dict(layer) for layer in staged_layers]
+    if metadata_inputs is not None:  # what --quality / --meow / --metadata-dir the build had
+        report["metadata_inputs"] = dict(metadata_inputs)
     path = Path(out_dir) / "V11_TABLES.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return path

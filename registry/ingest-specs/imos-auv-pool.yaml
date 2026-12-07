@@ -1,0 +1,39 @@
+# IMOS AUV tropical/subtropical benthic stills for the unlabeled pretrain-pool (mds-pool r34).
+# Anonymous S3 bucket imos-data (ap-southeast-2); listing + GET only, one process, <= 4 requests/s.
+# Per dive: i*_subsample20 frames, else every 20th i*_gtif frame; left colour camera (LC*) only.
+# Manifest: scripts/pool_imos_w1.py manifest (src/marinedata/pool_imos_manifest.py). The older
+# registry row `imos-auv` (spec-fauna.yaml, stale registry.opendata.aws URL) is a different source.
+id: imos-auv-pool
+adapter: manifest
+access_class: open
+license: CC-BY-4.0
+licence_evidence: >-
+  https://imos.org.au/conditions-of-use (fetched 2026-11-16): IMOS data licensed under Creative Commons
+  Attribution 4.0 International; no TDM clause found (mds-pool r34; agent check). imos.org.au robots.txt allows
+  all; the bucket host imos-data.s3.ap-southeast-2.amazonaws.com robots.txt disallows `*` (allows only LinkChecker)
+  and is reached via the D11 documented-api route: IMOS documents bulk anonymous S3 download
+  (https://imos.org.au/wp-content/uploads/2025/01/Downloading-using-Amazon-S3-Servers-FINAL-v2.pdf, linked from
+  https://imos.org.au/direct-data-access). No X-Robots-Tag / tdm header on a sample object, tdmrep.json 404 (r41).
+attribution: >-
+  Data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National
+  Collaborative Research Infrastructure Strategy (NCRIS). It is operated by a consortium of institutions as an
+  unincorporated joint venture, with the University of Tasmania as Lead Agent.
+citation: IMOS AUV Facility, https://imos.org.au/facility/autonomous-underwater-vehicles
+homepage: https://imos.org.au/facility/autonomous-underwater-vehicles
+params:
+  bucket_host: imos-data.s3.ap-southeast-2.amazonaws.com
+  prefix: IMOS/AUV/
+  campaigns: [GBR200709, GBR201102, GBR201107, GBR201212, GBR201312, GBR201509, CoralSea202008, EMR202001, Ningaloo200705, Ningaloo201203, Ningaloo201709, Ningaloo201904, ScottReef200907, ScottReef201108, ScottReef201503, SolitaryIs201208]
+  pool:
+    region: GBR/Australia # default; Ningaloo* and ScottReef* campaigns are WA/EIO (region_for_campaign)
+    region_overrides: {Ningaloo: WA/EIO, ScottReef: WA/EIO}
+    allowed_licences: [CC-BY-4.0]
+    split_group: "imos-auv/{campaign}/{dive}"
+    attribution_fields: [attribution, campaign, dive]
+harvest:
+  route: documented-api
+  api_hosts: [imos-data.s3.ap-southeast-2.amazonaws.com]   # the only host the fetch used (fetch-status ids are bucket keys)
+  evidence_url: https://imos.org.au/wp-content/uploads/2025/01/Downloading-using-Amazon-S3-Servers-FINAL-v2.pdf
+  rate_limit_rps: 4   # above the global 1.0 ceiling: per-host override in registry/harvest.yaml (Yohan 2026-11-16 chat)
+  policy_hosts: [imos-data.s3.ap-southeast-2.amazonaws.com]
+  on_tdm_reserved: block-source

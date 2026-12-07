@@ -415,6 +415,16 @@ _V11_SPLIT_MAP = (
 
 
 def _cmd_release_build(args: argparse.Namespace) -> int:
+    if getattr(args, "configs", None):  # the unlabeled pretrain-pool config (own input: a pool dir)
+        from .pool_export import cmd_build_pool
+
+        return cmd_build_pool(args)
+    if not getattr(args, "split_map", None):
+        print(
+            "release build: --split-map is required (only --configs pretrain-pool omits it)",
+            file=sys.stderr,
+        )
+        return 2
     if getattr(args, "v11", False) and args.generate_split_map:
         print(_V11_SPLIT_MAP, file=sys.stderr)
         return 1
@@ -423,6 +433,22 @@ def _cmd_release_build(args: argparse.Namespace) -> int:
         return 1
     if getattr(args, "v1_dir", None) and not getattr(args, "v11", False):
         print("release build: --v1-dir needs --v11", file=sys.stderr)
+        return 1
+    if getattr(args, "v11", False):  # the v1.1+ metadata spine: no silent all-NULL q_* / meow_*
+        from .metadata_release import require_metadata_inputs
+
+        try:
+            require_metadata_inputs(
+                args.quality, args.meow, allow_null=args.allow_null_quality, need_meow=True
+            )
+        except SystemExit as exc:
+            print(f"release build: {exc}", file=sys.stderr)
+            return 1
+    elif args.quality or args.meow or args.metadata_dir or args.allow_null_quality:
+        print(
+            "release build: --quality, --meow, --metadata-dir and --allow-null-quality need --v11",
+            file=sys.stderr,
+        )
         return 1
     registry = Registry.load()
     flavour = getattr(args, "flavour", None)
@@ -591,6 +617,10 @@ def _cmd_release_build(args: argparse.Namespace) -> int:
             v11=getattr(args, "v11", False),
             allow_unsplit=getattr(args, "allow_unsplit", False),
             v1_dir=getattr(args, "v1_dir", None),
+            quality=args.quality,
+            meow=args.meow,
+            metadata_dir=args.metadata_dir,
+            allow_null_quality=args.allow_null_quality,
             tasklabels_root=args.tasklabels_root,
             digest=digest,
             flavour=flavour,
@@ -653,6 +683,29 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
     )
     p_build.add_argument("--release", required=True, help="Release id")
     p_build.add_argument(
+        "--configs",
+        choices=("pretrain-pool",),
+        default=None,
+        help="build this config only, from --pool-dir, into <out>/releases/<release>/pretrain-pool "
+        "(local, no upload)",
+    )
+    p_build.add_argument(
+        "--pool-dir", default=None, metavar="DIR", help="(needs --configs) the fetched pool dir"
+    )
+    p_build.add_argument(
+        "--reuse-from",
+        default=None,
+        metavar="DIR",
+        help="(needs --configs) a previous pretrain-pool release dir: its shards are hardlinked "
+        "unchanged (sha256 checked against its lock); only rows not in it go into new shards",
+    )
+    p_build.add_argument(
+        "--refresh-provenance",
+        action="store_true",
+        help="(needs --reuse-from) allow a build with no new row: all shards kept, card section, "
+        "attribution, lock and sources written again from the current pool dir",
+    )
+    p_build.add_argument(
         "--allow-frozen",
         action="store_true",
         help="build the frozen v1.0 (live on the Hub) again; refused without this flag",
@@ -696,8 +749,9 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
     p_build.add_argument(
         "--split-map",
         dest="split_map",
-        required=True,
-        help="Path to SPLIT_MAP.json — frozen if it exists. If it does not exist yet, "
+        default=None,
+        help="Required unless --configs. Path to SPLIT_MAP.json — frozen if it exists. "
+        "If it does not exist yet, "
         "pass --generate-split-map to create it here first (source-stratified) from the "
         "resolved staged trees; without the flag this refuses to run",
     )
@@ -813,6 +867,35 @@ def add_release_subparser(sub: argparse._SubParsersAction) -> None:
         "sha is in that v1.0 config; every other image, a new image of a v1.0 source included, "
         "is stamped `images` and exported with its bytes. Required when the lock admits a v1.0 "
         "source",
+    )
+    p_build.add_argument(
+        "--quality",
+        default=None,
+        metavar="PARQUET",
+        help="(needs --v11) quality.parquet joined fill-only into `metadata` (min_side, q_*, "
+        "quality_flags). Required with --v11 unless --allow-null-quality",
+    )
+    p_build.add_argument(
+        "--meow",
+        default=None,
+        metavar="FILE",
+        help="(needs --v11) MEOW polygons (.geojson or .parquet): meow_* is classified from "
+        "lat/lon. Required with --v11 unless --allow-null-quality",
+    )
+    p_build.add_argument(
+        "--metadata-dir",
+        dest="metadata_dir",
+        default=None,
+        metavar="DIR",
+        help="(needs --v11) the resolver output (<source>/<version>/samples.parquet): region, "
+        "year, date... join fill-only into `metadata`; a location-sensitive source keeps its geo",
+    )
+    p_build.add_argument(
+        "--allow-null-quality",
+        dest="allow_null_quality",
+        action="store_true",
+        help="(needs --v11) build `metadata` without --quality / --meow (those columns are then "
+        "NULL); recorded in task_layers/V11_TABLES.json",
     )
     p_build.add_argument(
         "--v2",

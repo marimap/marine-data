@@ -17,7 +17,9 @@ its own name, against the patch and the frozen prior release (:class:`.patch_bas
 * ``join``           every row resolves in the v1.0 ``coral-masks`` tree;
 * ``decon``          no hidden-test digest in the patch;
 * ``bytes_once``     stock (``--v1-dir``);
-* ``labelmap``       the ``condition-masks`` class resolution resolves in the pinned taxonomy.
+* ``labelmap``       the ``condition-masks`` class resolution resolves in the pinned taxonomy;
+* ``metadata_table`` stock when the patch ships ``task_layers/metadata.parquet``, else inherited
+  from the prior release (a pass recording ``inherited_from``; no prior verdict is read).
 
 A full (non-patch) release never reaches this module. A gate that raises is a failed gate."""
 
@@ -32,7 +34,7 @@ from .patch_base import PatchBase
 
 PATCH_ALL = (
     "patch_base", "licence", "dedup", "splits", "masks", "privacy", "load", "card", "croissant",
-    "join", "frozen", "leak", "bytes_once", "splits_v11", "decon", "labelmap",
+    "join", "frozen", "leak", "bytes_once", "splits_v11", "decon", "labelmap", "metadata_table",
 )  # fmt: skip
 
 
@@ -110,6 +112,15 @@ def _privacy(b: Path, o: PatchOptions) -> GateResult:
     return inherit_image_gate(
         "privacy", b, o.base, lambda: run_privacy_gate(b, detector=load_detector(None))
     )
+
+
+def _metadata_table(b: Path, o: PatchOptions) -> GateResult:
+    from .metadata_table import run_metadata_table_gate
+
+    if (b / "task_layers" / "metadata.parquet").is_file():
+        return run_metadata_table_gate(b)  # the patch ships its own table: stock gate
+    counts = {"inherited_from": o.base.release, "patch_metadata_table": 0}
+    return finish("metadata_table", counts, [])  # as dedup/privacy: the prior release's table
 
 
 def _splits(b: Path, o: PatchOptions) -> GateResult:
@@ -203,6 +214,7 @@ RUNNERS: dict[str, Callable[[Path, PatchOptions], GateResult]] = {
     "masks": _masks, "privacy": _privacy, "load": _load, "card": _card, "croissant": _croissant,
     "join": _join, "frozen": _frozen, "leak": _leak, "bytes_once": _bytes_once,
     "splits_v11": _splits_v11, "decon": _decon, "labelmap": _labelmap,
+    "metadata_table": _metadata_table,
 }  # fmt: skip
 
 

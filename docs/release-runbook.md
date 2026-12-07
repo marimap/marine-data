@@ -77,7 +77,12 @@ pinned-tree fetch). Nothing here uploads except step 9 with `--go`.
    sources the lock names are fetched, and a locked source that cannot be resolved (not admitted, no pinned
    staged tree and no `--local` tree) fails the build, naming it, before the first fetch. A pinned source the registry leaves out
    (`release_skip_reason`, e.g. `deferred to v1.2: ...`) is never locked, demanded by the lock check or
-   fetched. A source that cannot be
+   fetched. With `--v11` the `metadata` spine is filled from `--quality quality.parquet` (`min_side`, `q_*`,
+   `quality_flags`), `--meow meow.geojson|.parquet` (`meow_*` from lat/lon) and `--metadata-dir <resolver
+   dir>` (region/year/date, fill-only, a location-sensitive source keeps its own geo). `--quality` and `--meow`
+   are required with `--v11`; `--allow-null-quality` overrides it and `task_layers/V11_TABLES.json` records
+   it (`metadata_inputs`). Release gate `metadata_table` fails an all-NULL `q_*`/`meow_*` column per source.
+   The backfill ships as `metadata-v2` (D3). A source that cannot be
    grouped (no `split_group` from the loader or the enumeration) fails the build with an error naming
    the source. A source without a crosswalk into a task's taxonomy is excluded from that task only; the
    reason is logged under `task_source_exclusions` in `RELEASE.json`. A per-row-licence source
@@ -97,7 +102,9 @@ pinned-tree fetch). Nothing here uploads except step 9 with `--go`.
    `CHECKSUMS.sha256`: build each with `marinedata bench manifest <benchmark_id> --source
    {bucket|upstream}`, see `marinedata bench manifests` for the pending list.)
 6. `python -m marinedata.hf_export --release-dir rel/releases/<id>/<flavour> --out hf-<flavour>
-   --summary hf-<flavour>.json [--quality quality.parquet]`
+   --summary hf-<flavour>.json --quality quality.parquet [--meow meow.parquet]`
+   (`--quality` is required while `metadata` is built; `--allow-null-quality` overrides it and the build
+   summary records that every `q_*` column is NULL)
    Writes the `images`, `masks` and task configs **and the `metadata` config** (one row per exported
    image: `image_sha256`, `source_id`, `source_version`, `license`, `licence_class`, `attribution`,
    `lat`/`lon`, `capture_datetime`, `camera`, `split_group`, `split`, ...). `split` is the frozen-map

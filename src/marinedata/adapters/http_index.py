@@ -16,6 +16,15 @@ whichever fits their host — see ``docs/ingest-howto.md``):
 * ``params.urls``: an explicit small list (same shape as the ``http`` adapter),
   for a manifest already resolved by hand.
 
+* ``params.item_json_url``: a USGS ScienceBase item JSON (``files[]`` with ``name``/``url``/
+  ``size``/``checksum``); ``params.include`` globs (base-adapter fnmatch on the file name)
+  select files (pretrain-pool T11).
+
+Licence (pretrain-pool): ``params.license`` is ``{id, evidence_url}`` and
+``params.require_license: true`` refuses a spec that states none. A US-Government
+public-domain claim (id starting ``us-gov`` or containing ``public-domain``) needs an
+``evidence_url`` (http/https), else :class:`LicenceRefused` is raised before any listing.
+
 ``params.version`` is required (an index/listing carries no version signal of
 its own, same rule as the plain-URL ``http`` adapter).
 """
@@ -24,6 +33,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import urllib.parse
 from collections.abc import Iterator
@@ -34,6 +44,25 @@ from ._http import open_url
 
 _HREF = re.compile(r'href="([^"]+)"', re.IGNORECASE)
 _SKIP = {"../", "..", "/", "?", "#"}
+
+
+class LicenceRefused(ValueError):
+    """The spec's licence statement is missing or lacks the evidence it needs."""
+
+
+def check_spec_licence(params: dict) -> None:
+    lic = params.get("license")
+    if not lic:
+        if params.get("require_license"):
+            raise LicenceRefused("http-index: params.license is required (require_license)")
+        return
+    lid = str((lic.get("id") if isinstance(lic, dict) else lic) or "").strip().lower()
+    if not lid:
+        raise LicenceRefused("http-index: params.license.id is empty")
+    if lid.startswith("us-gov") or "public-domain" in lid:
+        ev = str((lic.get("evidence_url") if isinstance(lic, dict) else "") or "")
+        if not ev.startswith(("http://", "https://")):
+            raise LicenceRefused(f"http-index: licence {lid!r} needs params.license.evidence_url")
 
 
 class HttpIndexAdapter(BaseAdapter):
@@ -88,7 +117,28 @@ class HttpIndexAdapter(BaseAdapter):
                 if line:
                     yield line
 
+    def _item_json_items(self) -> Iterator[RemoteItem]:
+        """ScienceBase item JSON: ``files[]`` (+ ``facets[].files`` are not followed)."""
+        data = json.loads(self._fetch_text(str(self.params["item_json_url"])))
+        for f in data.get("files") or []:
+            url = f.get("downloadUri") or f.get("url")
+            if not url or not f.get("name"):
+                continue
+            cs = f.get("checksum") or {}
+            kind = str(cs.get("type", "")).lower()
+            yield RemoteItem(
+                key=str(f["name"]),
+                url=url,
+                size=f.get("size"),
+                md5=cs.get("value") if kind == "md5" else None,
+                sha256=cs.get("value") if kind in ("sha256", "sha-256") else None,
+            )
+
     def list_items(self) -> Iterator[RemoteItem]:
+        check_spec_licence(self.params)
+        if self.params.get("item_json_url"):
+            yield from self._item_json_items()
+            return
         if self.params.get("index_url"):
             for url in self._walk_index():
                 path = urllib.parse.urlparse(url).path

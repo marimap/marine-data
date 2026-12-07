@@ -112,8 +112,8 @@ sources:
 
   - id: reef-guidance-system
     domain: coral
-    access_class: open
-    licence_evidence: "legacy verification record (dataset-card, 2026-08-17): HF dataset QCR-Underwater-Perception/reef-guidance-system probed live; feature image:Image"
+    access_class: restricted-nc  # R1 2026-11-12: was open; Hub card is cc-by-nc-sa-4.0 (oldest commit 2025-08-12 too)
+    licence_evidence: "https://huggingface.co/api/datasets/QCR-Underwater-Perception/reef-guidance-system — cardData.license: cc-by-nc-sa-4.0 (read 2026-11-12; sha 2978f343129b). The 2026-08-17 CC-BY-4.0 record was wrong when made: card said cc-by-nc-sa-4.0 at its oldest commit (2025-08-12)"
     name: QUT reef guidance system imagery
     # habitat inferred (WP-2b) from this source's own description/notes, not independently verified
     habitat: [mixed]
@@ -122,13 +122,14 @@ sources:
       Underwater reef imagery from the QUT Centre for Robotics underwater-perception
       group - the lab behind the Raine & Fischer 2025 survey and the point-label-aware
       superpixel line of work.
-    licence: CC-BY-4.0
+    licence: CC-BY-NC-SA-4.0
     legal_basis: licence
-    redistribution: ok
+    redistribution: unknown
     provenance: public
+    superseded_by: reef-guidance
     verification:
-      verified_on: 2026-08-17
-      verified_by: "HF dataset QCR-Underwater-Perception/reef-guidance-system probed live; feature image:Image"
+      verified_on: 2026-11-12
+      verified_by: "HF dataset card via API https://huggingface.co/api/datasets/QCR-Underwater-Perception/reef-guidance-system cardData.license=cc-by-nc-sa-4.0, read 2026-11-12 (agent check; human reviewer pending per CONTRIBUTING rule 2)"
       method: dataset-card
     access:
       method: huggingface

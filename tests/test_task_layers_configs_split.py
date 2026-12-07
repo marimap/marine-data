@@ -107,12 +107,17 @@ def test_every_former_top_level_name_still_imports_from_the_package():
     assert missing == []
 
 
+# Helpers added after the split (benthic rollup through the label scheme, L1/L9): defined once in
+# ``benthic.py``, private, not re-exported from the package.
+ADDED_AFTER_SPLIT = ("_is_dense", "_scheme_class", "_withhold_if_sparse")
+
+
 def test_every_former_name_is_defined_in_exactly_one_submodule():
     defined: dict[str, list[str]] = {}
     for path in _submodules():
         for name in _top_level_names(path):
             defined.setdefault(name, []).append(path.stem)
-    assert sorted(defined) == sorted(FORMER_TOP_LEVEL_NAMES)
+    assert sorted(defined) == sorted((*FORMER_TOP_LEVEL_NAMES, *ADDED_AFTER_SPLIT))
     assert {n: m for n, m in defined.items() if len(m) != 1} == {}
 
 

@@ -1,0 +1,114 @@
+{
+ "1001": {
+  "conceptrecid": "900",
+  "doi": "10.5281/zenodo.1001",
+  "files": [
+   {
+    "checksum": "md5:abababababababababababababababab",
+    "key": "a.jpg",
+    "links": {
+     "self": "https://zenodo.org/api/records/1001/files/a.jpg/content"
+    },
+    "size": 10
+   },
+   {
+    "checksum": "md5:abababababababababababababababab",
+    "key": "meta.txt",
+    "links": {
+     "self": "https://zenodo.org/api/records/1001/files/meta.txt/content"
+    },
+    "size": 5
+   }
+  ],
+  "id": 1001,
+  "metadata": {
+   "creators": [
+    {
+     "name": "A. Diver"
+    }
+   ],
+   "license": {
+    "id": "cc-by-4.0"
+   },
+   "title": "rec 1001"
+  }
+ },
+ "2000": {
+  "conceptrecid": "2000",
+  "doi": "10.5281/zenodo.2000",
+  "files": [
+   {
+    "checksum": "md5:abababababababababababababababab",
+    "key": "old.jpg",
+    "links": {
+     "self": "https://zenodo.org/api/records/2000/files/old.jpg/content"
+    },
+    "size": 7
+   }
+  ],
+  "id": 2000,
+  "metadata": {
+   "creators": [
+    {
+     "name": "A. Diver"
+    }
+   ],
+   "license": {
+    "id": "cc-by-4.0"
+   },
+   "title": "rec 2000"
+  }
+ },
+ "2000_latest": {
+  "conceptrecid": "2000",
+  "doi": "10.5281/zenodo.2002",
+  "files": [
+   {
+    "checksum": "md5:abababababababababababababababab",
+    "key": "new.jpg",
+    "links": {
+     "self": "https://zenodo.org/api/records/2002/files/new.jpg/content"
+    },
+    "size": 9
+   }
+  ],
+  "id": 2002,
+  "metadata": {
+   "creators": [
+    {
+     "name": "A. Diver"
+    }
+   ],
+   "license": {
+    "id": "cc0-1.0"
+   },
+   "title": "rec 2002"
+  }
+ },
+ "3003": {
+  "conceptrecid": "800",
+  "doi": "10.5281/zenodo.3003",
+  "files": [
+   {
+    "checksum": "md5:abababababababababababababababab",
+    "key": "nc.jpg",
+    "links": {
+     "self": "https://zenodo.org/api/records/3003/files/nc.jpg/content"
+    },
+    "size": 4
+   }
+  ],
+  "id": 3003,
+  "metadata": {
+   "creators": [
+    {
+     "name": "A. Diver"
+    }
+   ],
+   "license": {
+    "id": "cc-by-nc-4.0"
+   },
+   "title": "rec 3003"
+  }
+ }
+}

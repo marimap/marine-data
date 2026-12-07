@@ -126,11 +126,20 @@ LEGACY_COUNT = 39
 LEGACY_ALIAS = {"hard substrate": "unknown hard substrate"}
 
 # Classes whose taxon target leaves the subtree of the legacy edge's target (rule a/b
-# refinements): black
-# coral and the soft-coral families (legacy: hard coral), Millepora bleached/dead (MIL is a
-# hydrozoan under
-# CNIDARIA, legacy: branching hard coral) and human-made structure (legacy: unmappable).
-OUTSIDE_LEGACY_SUBTREE = frozenset({40, 41, 76, 77, 52, 53, 21, 54, 95})
+# refinements): Millepora bleached/dead (MIL is a hydrozoan under CNIDARIA, legacy: branching hard
+# coral) and human-made structure (legacy: unmappable). Black coral and the soft-coral families
+# (legacy "other coral alive/bleached") left this set in taxonomy 4.0.0: those legacy edges now
+# target CNIDARIA, the common parent, so the refinements stay inside the legacy subtree.
+OUTSIDE_LEGACY_SUBTREE = frozenset({40, 52, 53})
+
+# Labels whose coralscapes-39 edge was deliberately changed in 4.0.0 without touching V2:
+# V1 "background" is `approximate` (upstream: too blurry or far to classify, includes the water
+# surface); V2 keeps its own `exact` edge until its card is re-read. V1 "other coral alive/bleached"
+# moved to CNIDARIA because they include soft coral; V2 has soft-coral classes of its own, so its
+# "other coral ..." classes stay HC.
+LEGACY_EDGE_CHANGED_IN_4_0_0 = frozenset(
+    {"background", "other coral alive", "other coral bleached"}
+)
 
 EXPECTED_FIDELITY = {"approximate": 9, "coarsened": 25, "exact": 60, "unmappable": 1}
 
@@ -266,7 +275,7 @@ def test_legacy_consistency(v2: Any, v1: Any, rsb: Any) -> None:
 def test_inherited_edges_equal_the_legacy_edge(v2: Any, v1: Any) -> None:
     """A class carrying the same label as its legacy class keeps the coralscapes-39 edge."""
     for (_, name, legacy), edge in zip(CARD_ROWS, v2.edges, strict=True):
-        if name == legacy:
+        if name == legacy and name not in LEGACY_EDGE_CHANGED_IN_4_0_0:
             old = _legacy_edge(v1, legacy)
             assert (_targets(edge), _fidelity(edge)) == (_targets(old), _fidelity(old)), name
 

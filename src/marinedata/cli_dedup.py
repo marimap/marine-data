@@ -23,11 +23,15 @@ def _items(args: argparse.Namespace) -> list:  # type: ignore[type-arg]
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    from .dedup.ann import AnnConfig
     from .dedup.corpus import dump_json, main_log, run_corpus, write_outputs
 
     items = _items(args)
     main_log(f"items {len(items)}")
     rules = ConfirmRules()
+    ann = AnnConfig.from_yaml(args.ann_config)
+    if args.ann:
+        ann = ann.replace(backend=args.ann)
     res = run_corpus(
         items,
         workers=args.workers,
@@ -36,6 +40,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cache_path=args.cache,
         embed_knn=not args.no_embed_knn,
         dedup_crop=args.dedup_crop,
+        ann=ann,
         log=main_log,
     )
     names = ["pixel", "hash"] + (["embed"] if not args.no_embed_knn else [])
@@ -145,6 +150,12 @@ def add_dedup_subparser(sub: argparse._SubParsersAction) -> None:
     inputs(q)
     q.add_argument("--workers", type=int, default=6)
     q.add_argument("--no-embed-knn", action="store_true", help="Embed hash candidates only")
+    q.add_argument(
+        "--ann",
+        choices=("faiss", "hnsw", "exact", "ivf"),
+        help="Embedding kNN backend (default: configs/dedup.yaml; ivf = pure-numpy IVF)",
+    )
+    q.add_argument("--ann-config", type=Path, help="dedup yaml (default configs/dedup.yaml)")
     q.set_defaults(func=_cmd_run)
     q = dsub.add_parser("eval", help="Synthetic recall + v1 low-texture replay")
     inputs(q)

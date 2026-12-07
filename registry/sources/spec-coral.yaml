@@ -333,9 +333,9 @@ sources:
     redistribution: unknown
     provenance: public
     verification:
-      verified_on: 2026-10-08
-      verified_by: "registry/ingest-specs/reef-guidance.yaml: license field copied verbatim, not independently checked"
-      method: secondary
+      verified_on: 2026-11-12
+      verified_by: "HF dataset card via API https://huggingface.co/api/datasets/QCR-Underwater-Perception/reef-guidance-system cardData.license=cc-by-nc-sa-4.0, read 2026-11-12 (agent check; human reviewer pending)"
+      method: dataset-card
     access:
       method: huggingface
       uri: "https://huggingface.co/datasets/QCR-Underwater-Perception/reef-guidance-system"
@@ -348,7 +348,6 @@ sources:
     citation: "QUT QCR"
     notes: "Folded from registry/ingest-specs/reef-guidance.yaml on 2026-10-08 (P1.2). Spec license string, verbatim: 'CC-BY-NC-SA-4.0'. Domain, modalities and capabilities are keyword inferences from the spec text."
     tags: [spec-folded]
-    superseded_by: reef-guidance-system
     release_skip_reason: "no-staged-images: registry lists imagery, nothing staged under sources/ in rs-storage-open (U7/queue follow-up)"
     n_images_method: "unavailable:no-count"
 

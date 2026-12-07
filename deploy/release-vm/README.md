@@ -347,7 +347,7 @@ FLAVOUR=open
 LOCK_FILE=releases/marine-data/v1.2.0/open/release.lock.yaml
 SPLIT_MAP_FILE=releases/marine-data/v1.2.0/SPLIT_MAP.json
 DATA_DEV=/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
-RELEASE_BUILD_ARGS="--tasks v2 --v11 --v1-dir /data/v1-repo --local-only --local <source-id>=/data/cache/<source-id> ..."
+RELEASE_BUILD_ARGS="--tasks v2 --v11 --v1-dir /data/v1-repo --quality /data/checks/quality.parquet --meow /data/checks/meow.geojson --metadata-dir /data/checks/metadata --local-only --local <source-id>=/data/cache/<source-id> ..."
 EXPORT_ARGS="--v1-dir /data/v1-repo --hidden-test /data/checks/hidden-test-manifest.parquet --hidden-test-exempt-v1 /data/v1-repo"
 GATE_V11_ARGS="--v1-dir /data/v1-repo --privacy-review /app/registry/privacy/review.yaml --hidden-test /data/checks/hidden-test-manifest.parquet --hidden-test-published-exception --benchmark /app/registry/benchmarks/manifests"
 PLAN_ARGS="--v1-dir /data/v1-repo"

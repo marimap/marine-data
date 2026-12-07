@@ -1,0 +1,4 @@
+{"id": "abc", "title": "Reef imagery", "files": [
+ {"name": "reef_01.jpg", "size": 11, "url": "https://www.sciencebase.gov/catalog/file/get/abc?name=reef_01.jpg", "checksum": {"value": "d41d8cd98f00b204e9800998ecf8427e", "type": "MD5"}},
+ {"name": "reef_02.jpg", "size": 12, "downloadUri": "https://www.sciencebase.gov/catalog/file/get/abc?name=reef_02.jpg"},
+ {"name": "readme.pdf", "size": 3, "url": "https://www.sciencebase.gov/catalog/file/get/abc?name=readme.pdf"}]}

@@ -16,6 +16,7 @@ the smallest member sha256.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -85,6 +86,96 @@ def split_groups(
         if rec.upstream_split:
             upstream[sha_to_group[rec.sha256]].add(rec.upstream_split)
     return sha_to_group, {g: sorted(s) for g, s in upstream.items()}
+
+
+# --------------------------------------------------------------------------- pool bridge
+
+
+_SESSION_PREFIXES = ("session:", "seatizen-session/")
+_PLATFORM_INDEX = re.compile(r"-\d+$")
+
+
+def normalise_group_key(key: str) -> str:
+    """The one held-out key normaliser: casefold, and for session keys drop the trailing platform
+    index (``kite`` and ``KITE-01`` are the same session). Used by curate select, the pool gate
+    and pool export; never re-implement it."""
+    k = str(key).strip().casefold()
+    if k.startswith(_SESSION_PREFIXES):
+        k = _PLATFORM_INDEX.sub("", k)
+    return k
+
+
+def pool_keys(
+    source_id: str | None = None,
+    *,
+    site_id: str | None = None,
+    survey_id: str | None = None,
+    doi: str | None = None,
+    sequence_id: str | None = None,
+) -> list[str]:
+    """Group keys of a pool row: ``site:<source>/<site>``, ``survey:<id>``, ``doi:<doi>`` and
+    ``seq:<source>/<sequence>`` (ROADMAP C.7.5). A key whose parts are missing is omitted."""
+    keys: list[str] = []
+    if source_id and site_id:
+        keys.append(f"site:{source_id}/{site_id}")
+    if survey_id:
+        keys.append(f"survey:{survey_id}")
+    if doi:
+        keys.append(f"doi:{doi.strip().lower()}")
+    if source_id and sequence_id:
+        keys.append(f"seq:{source_id}/{sequence_id}")
+    return sorted(keys)
+
+
+@dataclass(frozen=True)
+class PoolGrouping:
+    """Result of :func:`bridge_groups`: the labelled grouping (untouched by the pool), the pool
+    grouping, and ``withheld`` = ``sha256 -> reason`` for every pool item that must not be used."""
+
+    labelled: dict[str, str]
+    pool: dict[str, str]
+    withheld: dict[str, str]
+
+
+def bridge_groups(
+    labelled: Sequence[GroupRecord],
+    pool: Sequence[GroupRecord],
+    labelled_pairs: Iterable[tuple[str, str]],
+    pool_pairs: Iterable[tuple[str, str]],
+    bridge_pairs: Iterable[tuple[str, str]],
+    *,
+    eval_shas: Iterable[str] = (),
+) -> PoolGrouping:
+    """The pool bridge rule (ROADMAP C.7.6).
+
+    Labelled groups are computed from labelled records and labelled pairs alone, so a pool item
+    can never merge two of them. ``bridge_pairs`` are ``(pool_sha, labelled_sha)`` confirmed
+    pairs: they are a bipartite check, never union input. A pool item is withheld when it
+    (a) has a bridge pair to any labelled image, or (b) shares a group key with a labelled
+    group holding an ``eval_shas`` member. Pool groups come from pool records and pool pairs only.
+    """
+    lab_clusters = dup_clusters([r.sha256 for r in labelled], labelled_pairs)
+    lab_groups, _ = split_groups(labelled, lab_clusters)
+    pool_clusters = dup_clusters([r.sha256 for r in pool], pool_pairs)
+    pool_groups, _ = split_groups(pool, pool_clusters)
+    pool_set, lab_set = {r.sha256 for r in pool}, {r.sha256 for r in labelled}
+    withheld: dict[str, str] = {}
+    for p, q in sorted(bridge_pairs):
+        if p in pool_set and q in lab_set:
+            withheld.setdefault(p, f"bridge: confirmed duplicate of labelled image {q}")
+    eval_set = set(eval_shas)
+    eval_keys: dict[str, str] = {}
+    for r in sorted(labelled, key=lambda r: r.sha256):
+        if r.sha256 in eval_set:
+            for key in r.keys:
+                eval_keys.setdefault(key, r.sha256)
+    for r in pool:
+        hit = sorted(k for k in r.keys if k in eval_keys)
+        if hit and r.sha256 not in withheld:
+            withheld[r.sha256] = (
+                f"bridge: shares group key {hit[0]} with labelled eval {eval_keys[hit[0]]}"
+            )
+    return PoolGrouping(lab_groups, pool_groups, dict(sorted(withheld.items())))
 
 
 # --------------------------------------------------------------------------- gate

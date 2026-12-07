@@ -22,6 +22,7 @@ from typing import Any
 
 from ..licence_class import coerce_class, resolve_row_class
 from ..metadata_norm.resolvers.licence import licence_defaults_for
+from ..metadata_release import REQUIRED_NULL_REASONS
 from . import GateResult
 
 NAME = "metadata"
@@ -97,6 +98,34 @@ def _licence_from_coverage(cov: dict, source, failures: list[str]) -> dict[str, 
     }
 
 
+def _null_column_failures(sid: str, cols: dict, n: int) -> list[str]:
+    """A column that is 100% null in a source with rows fails, unless it is a documented null
+    (:data:`REQUIRED_NULL_REASONS`) or one the registry's expect_* floors already judge:
+    `q_*` all-null means the quality join was skipped. Where lat/lon are set,
+    `meow_*` must be set too, or the row must carry a `meow_gap` marker."""
+    if n <= 0:
+        return []
+    floored = {c for _, _, columns in EXPECTATIONS for c in columns}  # already floor-checked
+    out = [
+        f"{sid}: column {c!r} is 100% null"
+        for c, v in sorted(cols.items())
+        if int(v.get("non_null", 0)) == 0 and c not in REQUIRED_NULL_REASONS and c not in floored
+    ]
+    has_geo = (
+        int(cols.get("lat", {}).get("non_null", 0)) > 0
+        and int(cols.get("lon", {}).get("non_null", 0)) > 0
+    )
+    meow = cols.get("meow_ecoregion")
+    if (
+        has_geo
+        and meow is not None
+        and "meow_gap" not in cols
+        and int(meow.get("non_null", 0)) == 0
+    ):
+        out.append(f"{sid}: rows have lat/lon but no MEOW and no meow_gap marker")
+    return out
+
+
 def check_source(directory: Path, registry) -> tuple[dict[str, Any], list[str]]:
     cov = json.loads((directory / "coverage.json").read_text())
     sid, failures = cov["source_id"], []
@@ -114,6 +143,7 @@ def check_source(directory: Path, registry) -> tuple[dict[str, Any], list[str]]:
         info["checks"][name] = {"level": level, "rate": rate, "floor": floor, "passed": ok}
         if not ok:
             failures.append(f"{sid}: {name} coverage {rate:.4f} below the {level} floor {floor}")
+    failures += _null_column_failures(sid, cov.get("columns", {}), int(cov.get("n_rows", 0)))
     rows = directory / "samples.parquet"
     info["licence"] = (
         _licence_from_rows(rows, source, failures)

@@ -111,6 +111,9 @@ def test_auto_fetchable_false_for_stubbed_api_clients(registry: Registry) -> Non
         "copernicus-globcolour",
         "coralnet",
         "atlantis-synthetic-depth",
+        # pretrain-pool sources: fetched by `marinedata pool fetch`, not this dispatch
+        "pangaea-roelfsema-pool",
+        "belize-deac-pool",
     }
 
 

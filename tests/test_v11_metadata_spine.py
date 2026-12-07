@@ -171,3 +171,125 @@ def test_export_finds_the_image_of_a_fetched_tree_without_checksums(registry, tm
     )
     assert bytes_sha == {sha: sha}
     assert rows[0][1].file == noaa / "images" / "default" / "FFS-B011_2019_06_53.PNG"
+
+
+# T1b: quality / MEOW / resolver columns on the spine (v1.2.0 shipped them 100% NULL).
+
+SQUARE = ((0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0))
+FAR = ((50.0, 50.0), (50.0, 60.0), (60.0, 60.0), (60.0, 50.0))
+QUALITY = {
+    "min_side": 640, "q_blur": 0.5, "q_clip_lo": 0.01, "q_clip_hi": 0.02, "q_uiqm": 3.0,
+    "q_entropy": 7.0, "q_blank": False, "flags": ["blurry"],
+}  # fmt: skip
+
+
+def _meow() -> tuple:
+    from marinedata.geo_meow import MeowFeature
+
+    return (
+        MeowFeature("Realm A", "Prov A", "Eco A", (SQUARE,)),
+        MeowFeature("Realm B", "Prov B", "Eco B", (FAR,)),
+    )
+
+
+def _wide_geo(tmp_path: Path):
+    """The wide tree, w1 at (5, 5) (inside Eco A), w2 at (30, 30) (a MEOW gap)."""
+    root, shas = _wide(tmp_path)
+    table = pq.read_table(root / "metadata.parquet").to_pylist()
+    for row, (lat, lon) in zip(table, ((5.0, 5.0), (30.0, 30.0)), strict=True):
+        row.update(lat=lat, lon=lon)
+    pq.write_table(pa.Table.from_pylist(table), root / "metadata.parquet")
+    return root, shas
+
+
+def _build(registry, root, shas, **extra):
+    inputs = V11Inputs(
+        taxonomy_version="3.0.0", roots={OWN: root}, split_of={s: "val" for s in shas.values()},
+        **extra,
+    )  # fmt: skip
+    rows = build_v11_tables(registry, {}, inputs)["metadata"].rows
+    return {r["image_sha256"]: r for r in rows}
+
+
+def test_spine_joins_quality(registry, tmp_path) -> None:
+    root, shas = _wide(tmp_path)
+    rows = _build(registry, root, shas, quality_by_sha={shas["w1"]: QUALITY})
+    got = rows[shas["w1"]]
+    assert (got["min_side"], got["q_blur"], got["q_blank"]) == (640, 0.5, False)
+    assert got["quality_flags"] == "blurry"
+    assert rows[shas["w2"]]["q_blur"] is None  # no quality row: stays null
+
+
+def test_spine_classifies_meow_when_latlon(registry, tmp_path) -> None:
+    root, shas = _wide_geo(tmp_path)
+    rows = _build(registry, root, shas, meow_polygons=_meow())
+    assert rows[shas["w1"]]["meow_ecoregion"] == "Eco A"
+    assert rows[shas["w1"]]["meow_realm"] == "Realm A"
+    assert rows[shas["w2"]]["meow_ecoregion"] is None  # a real MEOW gap
+    assert rows[shas["w2"]]["lat"] == 30.0
+
+
+def test_sha_keyed_row_fills_quality_and_meow(registry) -> None:
+    from marinedata.task_layers.v11_tables import _sha_keyed_row
+
+    sha = "c" * 64
+    inputs = V11Inputs(
+        taxonomy_version="3.0.0", roots={}, quality_by_sha={sha: QUALITY}, meow_polygons=_meow()
+    )
+    rec = {"image_sha256": sha, "lat": 5.0, "lon": 5.0, "q_blur": 0.9}
+    row = _sha_keyed_row(rec, registry.source(OWN), OWN, inputs)
+    assert row["meow_province"] == "Prov A" and row["q_uiqm"] == 3.0
+    assert row["q_blur"] == 0.9  # fill-only: the stored value wins
+
+
+def test_spine_joins_resolved_region_year(registry, tmp_path) -> None:
+    root, shas = _wide(tmp_path)
+    resolved = {
+        shas["w1"]: {
+            "region": "Bolivar",
+            "year": 2021,
+            "date": "2021-05-01",
+            "license": "other",
+            "lat": 5.0,
+            "lon": 5.0,
+        }
+    }
+    rows = _build(registry, root, shas, resolved=resolved, meow_polygons=_meow())
+    got = rows[shas["w1"]]
+    assert (got["region"], got["year"], got["date"]) == ("Bolivar", 2021, "2021-05-01")
+    assert got["license"] == "CC-BY-4.0"  # fill-only: a set value is never replaced
+    assert got["meow_ecoregion"] == "Eco A"  # the resolved lat/lon is classified too
+    assert rows[shas["w2"]]["region"] is None
+
+
+def test_inputs_from_build_loads_quality_meow_and_resolved(tmp_path) -> None:
+    import json
+    from types import SimpleNamespace
+
+    from marinedata.task_layers.v11_tables import inputs_from_build
+
+    sha = "d" * 64
+    pq.write_table(pa.Table.from_pylist([{"image_sha256": sha, **QUALITY}]), tmp_path / "q.parquet")
+    ring = [[*p] for p in (*SQUARE, SQUARE[0])]
+    feature = {
+        "type": "Feature", "properties": {"REALM": "R", "PROVINCE": "P", "ECOREGION": "E"},
+        "geometry": {"type": "Polygon", "coordinates": [ring]},
+    }  # fmt: skip
+    (tmp_path / "meow.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": [feature]})
+    )
+    (tmp_path / "meta" / "src" / "v1").mkdir(parents=True)
+    pq.write_table(
+        pa.Table.from_pylist([{"image_sha256": sha, "region": "X"}]),
+        tmp_path / "meta" / "src" / "v1" / "samples.parquet",
+    )
+    got = inputs_from_build(
+        taxonomy_version="3.0.0", roots={}, manifests=[], v1_config_shas={},
+        split_map=SimpleNamespace(assignments={}, withheld=()),
+        quality=tmp_path / "q.parquet", meow=tmp_path / "meow.geojson",
+        metadata_dir=tmp_path / "meta",
+    )  # fmt: skip
+    assert got.quality_by_sha[sha]["q_blur"] == 0.5
+    assert [f.ecoregion for f in got.meow_polygons] == ["E"]
+    assert got.resolved[sha]["region"] == "X"
+    assert got.metadata_inputs["allow_null_quality"] is False

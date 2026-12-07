@@ -22,6 +22,7 @@ from marinedata.gates.join import run_join_gate
 from marinedata.gates.leak import id_tags, redact, rescan_gates_json, run_leak_gate
 from marinedata.gates.masks import run_masks_gate
 from marinedata.gates.splits_v11 import run_splits_v11_gate
+from marinedata.gates.v11_runner import run_v11_gate
 from marinedata.task_layers.mask_classmap import palette_json, palette_rgb
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -577,3 +578,71 @@ def test_rescan_fails_closed_when_the_file_cannot_be_read_or_parsed(tmp_path, nc
     result = rescan_gates_json(broken)
     assert not result.passed and result.counts["failed_gate_error"] == 1
     assert "ncsrc" not in " ".join(result.failures)
+
+
+# T1b: the built-table `metadata_table` gate (v1.2.0's table had every q_* / meow_* NULL).
+
+
+def _metadata_build(tmp_path: Path, rows: list[dict], inputs: dict | None = None) -> Path:
+    path = tmp_path / "task_layers" / "metadata.parquet"
+    path.parent.mkdir(parents=True)
+    pq.write_table(pa.Table.from_pylist(rows), path)
+    if inputs is not None:
+        (path.parent / "V11_TABLES.json").write_text(json.dumps({"metadata_inputs": inputs}))
+    return tmp_path
+
+
+def _meta_row(i: int, **over) -> dict:
+    row = {
+        "image_sha256": SHAS[i], "source_id": "srcA", "lat": 5.0, "lon": 5.0, "min_side": 640,
+        "q_blur": 0.5, "q_clip_lo": 0.0, "q_clip_hi": 0.0, "q_uiqm": 1.0, "q_entropy": 1.0,
+        "q_blank": False, "meow_realm": "R", "meow_province": "P", "meow_ecoregion": "E",
+    }  # fmt: skip
+    return {**row, **over}
+
+
+NULL_Q = dict.fromkeys(("min_side", "q_blur", "q_clip_lo", "q_clip_hi", "q_uiqm", "q_entropy"))
+
+
+def test_v11_metadata_gate_fails_all_null_q(tmp_path) -> None:
+    from marinedata.gates.metadata_table import run_metadata_table_gate
+
+    ok = run_metadata_table_gate(_metadata_build(tmp_path / "ok", [_meta_row(0), _meta_row(1)]))
+    assert ok.passed and ok.counts["sources"] == 1
+    rows = [_meta_row(i, **NULL_Q, q_blank=None) for i in range(2)]
+    bad = run_metadata_table_gate(_metadata_build(tmp_path / "bad", rows))
+    assert not bad.passed and any("'q_blur' is 100% null" in f for f in bad.failures)
+    nomeow = [
+        _meta_row(i, meow_realm=None, meow_province=None, meow_ecoregion=None) for i in (0, 1)
+    ]
+    gap = run_metadata_table_gate(_metadata_build(tmp_path / "gap", nomeow))
+    assert not gap.passed and any("no MEOW" in f for f in gap.failures)
+    via_runner = run_v11_gate("metadata_table", tmp_path / "bad")
+    assert not via_runner.passed
+
+
+def test_v11_metadata_gate_allows_documented_nulls(tmp_path) -> None:
+    from marinedata.gates.metadata_table import run_metadata_table_gate
+
+    rows = [
+        _meta_row(i, **NULL_Q, q_blank=None, meow_realm=None, meow_province=None,
+                  meow_ecoregion=None, privacy_flag=None)
+        for i in range(2)
+    ]  # fmt: skip
+    declared = {"quality": None, "meow": None, "metadata_dir": None, "allow_null_quality": True}
+    got = run_metadata_table_gate(_metadata_build(tmp_path / "a", rows, declared))
+    assert got.passed and got.counts["allow_null_quality"] == 1
+    # a null by nature (no privacy flag, no depth) is never a failure
+    only_nature = [_meta_row(i, privacy_flag=None, depth_m=None) for i in (0, 1)]
+    assert run_metadata_table_gate(_metadata_build(tmp_path / "b", only_nature)).passed
+
+
+def test_v11_metadata_gate_fails_when_table_absent(tmp_path) -> None:
+    from marinedata.gates.metadata_table import run_metadata_table_gate
+
+    build = tmp_path / "build"
+    (build / "task_layers").mkdir(parents=True)
+    (build / "task_layers" / "V11_TABLES.json").write_text(json.dumps({"metadata_inputs": {}}))
+    got = run_metadata_table_gate(build)  # metadata config expected, metadata.parquet absent
+    assert not got.passed and got.counts["table_present"] == 0
+    assert not run_metadata_table_gate(tmp_path / "none").passed

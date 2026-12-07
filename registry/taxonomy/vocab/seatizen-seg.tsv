@@ -1,0 +1,42 @@
+# source: seatizen-seg
+# crosswalk: seatizen-36
+# counts: types
+# retrieved: 2026-11-12 from the categories array of segmentation_annotations.json (Zenodo 12819157 v1.0.0)
+# note: 36 categories; per-category polygon counts not measured (nothing staged), so coverage is by label type
+label	count	description
+Acropore Branched		
+Acropore Digitised		
+Acropore Sub-massive		
+Acropore Tabular		
+Algae Drawn up		
+Algae Limestone		
+Algae assembly		
+Anemone		
+Bleached coral		
+Clam		
+Dead coral		
+Gorgon		
+Homo sapiens		
+Human object		
+Living Coral		
+Millepore		
+No acropore Branched		
+No acropore Encrusting		
+No acropore Foliaceous		
+No acropore Massive		
+No acropore Solitary		
+No acropore Sub massive		
+Other starfish		
+Rock		
+Sand		
+Scrap		
+Sea urchins		
+Soft coral		
+Sponge		
+Syringodium isoetifolium		
+Trample		
+Useless		
+Waste		
+fish		
+sea cucumber		
+turtle		

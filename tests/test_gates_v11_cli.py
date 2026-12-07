@@ -13,10 +13,13 @@ import io
 import json
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from PIL import Image
 from test_gates_v11 import (
     SHAS,
+    _meta_row,
     additive_build,
     build_release,
     write_report,
@@ -68,6 +71,15 @@ def stub_gates(monkeypatch, names=STUBBED, **how):
         monkeypatch.setitem(RUNNERS, name, stub(name, how.get(name, "pass")))
 
 
+def with_metadata_table(build):
+    """The built ``task_layers/metadata.parquet`` the real ``metadata_table`` gate reads."""
+    pq.write_table(
+        pa.Table.from_pylist([_meta_row(i) for i in range(4)]),
+        build / "task_layers" / "metadata.parquet",
+    )
+    return build
+
+
 def seed_v10(build):
     """What `release gate --all` adds: the v1.0 gates publish_verdict still requires."""
     names = [n for n in (*REQUIRED, *FAIL_CLOSED) if n not in V11_ALL]
@@ -81,8 +93,9 @@ def entries(build):
 # CLI / orchestrator
 
 
-def test_labelmap_is_a_v11_required_gate_and_all_ten_run():
-    assert "labelmap" in V11_REQUIRED and len(V11_ALL) == 10
+def test_labelmap_is_a_v11_required_gate_and_all_eleven_run():
+    assert "labelmap" in V11_REQUIRED and len(V11_ALL) == 11
+    assert "metadata_table" in V11_REQUIRED
     assert {*V11_REQUIRED, "masks", "privacy", "publish_tree"} == set(V11_ALL)
 
 
@@ -98,7 +111,7 @@ def test_cli_autodetects_a_v11_build_and_all_pass_allows_publish(tmp_path, monke
 
 
 def test_e2e_real_join_leak_splits_pass_then_a_join_failure_blocks(tmp_path, monkeypatch):
-    build, v1 = build_release(tmp_path), write_v1(tmp_path)
+    build, v1 = with_metadata_table(build_release(tmp_path)), write_v1(tmp_path)
     stub_gates(monkeypatch)
     assert main(["release", "gate", str(build), "--v1-dir", str(v1)]) == 0
     gates = entries(build)
@@ -380,7 +393,7 @@ def plant(note):
 def test_the_merged_gates_json_is_rescanned_and_a_planted_id_fails_leak(
     tmp_path, monkeypatch, capsys
 ):
-    build, v1 = build_release(tmp_path), write_v1(tmp_path)
+    build, v1 = with_metadata_table(build_release(tmp_path)), write_v1(tmp_path)
     stub_gates(monkeypatch)
     monkeypatch.setitem(RUNNERS, "decon", plant("ncsrc"))
     call = ["release", "gate", str(build), "--v1-dir", str(v1)]

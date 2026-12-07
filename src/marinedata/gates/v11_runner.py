@@ -1,7 +1,8 @@
 """Orchestrator for the v1.1.0 release gates (``marinedata release gate --v11``).
 
 Runs G1 join, G2 frozen, G3 leak, G4 bytes_once, G5 masks, G6 splits_v11, G7 decon, G8 privacy, G9
-labelmap and G10 publish_tree on a build directory. A gate that raises is a failed gate, never a
+labelmap and G10 publish_tree, then ``metadata_table`` (built-table NULLs), on a build directory.
+A gate that raises is a failed gate, never a
 crash and never a pass. ``rehearsal`` reaches only the gates that define it (``splits_v11``,
 ``decon``): it turns an unsplit-only or input-missing failure into ``skipped``, which
 ``publish_verdict`` still refuses. The v1.0 gates (licence, dedup, splits, load, card, croissant)
@@ -27,6 +28,7 @@ V11_ALL = (
     "privacy",
     "labelmap",
     "publish_tree",
+    "metadata_table",
 )
 """G1 .. G10, in the order they run."""
 
@@ -81,6 +83,12 @@ def _join(b: Path, o: V11Options) -> GateResult:
     return run_join_gate(
         b, flavour=o.flavour, nc_ids=_nc(o), v1_sha256=shas, v1_configs=configs, v1_dir=o.v1_dir
     )
+
+
+def _metadata_table(b: Path, o: V11Options) -> GateResult:
+    from .metadata_table import run_metadata_table_gate
+
+    return run_metadata_table_gate(b)
 
 
 def _frozen(b: Path, o: V11Options) -> GateResult:
@@ -153,6 +161,7 @@ RUNNERS: dict[str, Callable[[Path, V11Options], GateResult]] = {
     "join": _join, "frozen": _frozen, "leak": _leak, "bytes_once": _bytes_once, "masks": _masks,
     "splits_v11": _splits, "decon": _decon, "privacy": _privacy, "labelmap": _labelmap,
     "publish_tree": _publish_tree,
+    "metadata_table": _metadata_table,
 }  # fmt: skip
 
 

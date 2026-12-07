@@ -288,7 +288,7 @@ def test_missing_split_map_under_v11_points_at_split_map_inherit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     split_map = tmp_path / "SPLIT_MAP.json"
-    code = _run(monkeypatch, tmp_path, split_map, ["--v11"])
+    code = _run(monkeypatch, tmp_path, split_map, ["--v11", "--allow-null-quality"])
     assert code != 0
     assert not split_map.exists()
     err = capsys.readouterr().err

@@ -1,0 +1,59 @@
+# Seatizen Atlas — segmentation subset, the WIO held-out evaluation set (mds-pool T9).
+# The full atlas (multilabel, 1.6M images) stays under `seatizen-atlas` in coral-benthic.yaml.
+
+sources:
+  - id: seatizen-seg
+    domain: coral
+    release_skip_reason: "no-staged-images: held-out WIO evaluation set, nothing downloaded or staged (images.zip is 35.5 GB)"
+    access_class: restricted-nc
+    licence_evidence: >-
+      CONFLICT, stricter wins. (1) Zenodo API https://zenodo.org/api/records/12819157 license.id = cc-by-4.0, read 2026-11-12
+      (agent check; human reviewer pending; authors to clarify). (2) The same record's Usage Notes: "The annotated images are
+      available for non-commercial use" (read 2026-11-12, same API URL; agent check; human reviewer pending; authors to clarify).
+    name: Seatizen Atlas segmentation subset (WIO)
+    habitat: [coral_reef]
+    version: "1.0.0"
+    description: >
+      1,200 densely instance-segmented 3840x2160 images (34,709 polygons, 36 categories) from the
+      Seatizen Atlas, taken around the western Indian Ocean (Reunion, Europa and neighbouring sites).
+      The first labelled WIO data; used as the strictly held-out WIO test set, never as pool training data.
+    licence: CC-BY-NC-4.0
+    legal_basis: licence
+    redistribution: unknown
+    provenance: public
+    verification:
+      verified_on: 2026-11-12
+      verified_by: "Zenodo API https://zenodo.org/api/records/12819157: license.id=cc-by-4.0 AND Usage Notes 'available for non-commercial use' (agent check 2026-11-12; human reviewer pending; authors to clarify); stricter wins"
+      method: dataset-card
+    access:
+      method: zenodo
+      uri: https://zenodo.org/records/12819157
+      size_bytes: 35473744193  # images.zip, Zenodo files listing 2026-11-12
+    modalities: [image]
+    capabilities: [benthic-segmentation]
+    n_images: 1200
+    n_annotations: 34709
+    n_images_method: "registry-prior"
+    counts_note: "From the Zenodo record text and the roadmap; per-category polygon counts not measured (annotation file 105 MB)."
+    annotations:
+      - kind: instance-mask
+        classes: 36
+        supervises: [taxon, form, condition]
+    coverage:
+      regions: [western-indian]
+    # One group per Seatizen session (file stems look like 20210617_ATF-Europa_ASV-00_00879). The Zenodo
+    # session DOIs are listed in the atlas record's session_doi.csv; the pool must exclude these sessions
+    # by this group id until the `doi:` key lands (T6).
+    split_group:
+      pattern: '^(\d{8}_.+?_[A-Za-z]+-\d+)_\d+$'
+      match_field: stem
+      template: "seatizen-session/{group}"
+    notes: >
+      EVAL ROLE: WIO test set, strictly held out of the pretrain pool (ROADMAP D.3). Crosswalk:
+      crosswalks/seatizen-36.yaml. LICENCE CONFLICT (a1, 2026-11-12): the record's machine field says cc-by-4.0 but its
+      Usage Notes say the annotated images are "available for non-commercial use"; the stricter reading wins (precedent:
+      R1 reef-guidance-system), so T3_NONCOMMERCIAL / restricted-nc / redistribution unknown until the authors clarify.
+      Ship-open denies it; it stays an internal eval source. Attribution required.
+    citation: "Contini et al. Seatizen Atlas: a collaborative dataset of underwater and aerial marine imagery. Sci Data 2024; Zenodo 10.5281/zenodo.12819157 v1.0.0"
+    loader: { layout: metadata-only, crosswalk_id: seatizen-36 }
+    tags: [wio-test, held-out, dense-seg]

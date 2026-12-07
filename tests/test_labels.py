@@ -25,6 +25,9 @@ POLICY_DEAD = {
 }  # fmt: skip
 POLICY_OVERRIDES = {  # benthic-coarse; None = 255
     "unknown hard substrate": None,
+    "other coral alive": None,  # L2: crosswalk CNIDARIA (includes soft coral), abstains
+    "other coral bleached": None,  # L2: as above
+    "fish": None,  # L11: ignore_nodes [FISH]; the published coarse says OTHER_FAUNA
     "sponge": "OTHER_FAUNA",
     "anemone": "OTHER_FAUNA",
     "algae covered substrate": "ALGAE",
@@ -80,11 +83,13 @@ def test_lut_is_a_copy_and_unknown_ids_stay_ignored():
 def test_pinned_benthic_coarse_entries():
     assert labels.lut("coralscapes", "benthic-coarse")[1] == 255  # seagrass: no home in 6 classes
     assert _name("coralscapes", "benthic-coarse", 3) is None  # other coral dead: 255 by default
-    assert _name("coralscapes", "benthic-coarse", 6) == "HC"  # other coral alive
-    assert _name("coralscapes", "benthic-coarse", 4) == "HC"  # other coral bleached stays HC
+    assert _name("coralscapes", "benthic-coarse", 6) is None  # other coral alive: may be soft coral
+    assert _name("coralscapes", "benthic-coarse", 4) is None  # other coral bleached: ditto
+    assert _name("coralscapes", "coral-binary", 6) == "CORAL"  # but it is coral
+    assert _name("coralscapes", "coral-binary", 4) == "CORAL"  # bleached stays CORAL
     assert _name("coralscapes", "benthic-coarse", 21) == "MIL"
     assert _name("coralscapes", "benthic-coarse", 5) == "ABIOTIC"  # sand
-    assert _name("coralscapes", "benthic-coarse", 9) == "OTHER_FAUNA"  # fish
+    assert _name("coralscapes", "benthic-coarse", 9) is None  # fish are not benthos (L11)
     assert _name("coralscapes", "benthic-coarse", 10) == "ALGAE"  # algae covered substrate
     assert _name("coralscapes", "benthic-coarse", 13) is None  # background (water)
     assert labels.lut("reef-support-benthic-own", "benthic-coarse")[1] == 0  # Hard Coral
@@ -180,6 +185,8 @@ def test_dead_coral_is_ignored_by_default_and_the_opt_out_restores_the_registry(
 def test_bleached_coral_stays_coral_by_default():
     for scheme, coral in (("benthic-coarse", "HC"), ("coral-binary", "CORAL")):
         for pixel in BLEACHED_PIXELS:
+            if scheme == "benthic-coarse" and pixel == 4:
+                continue  # "other coral bleached" abstains in benthic-coarse (L2)
             assert _name("coralscapes", scheme, pixel) == coral, (scheme, pixel)
             assert _name("coralscapes", scheme, pixel, exclude_conditions=()) == coral
 

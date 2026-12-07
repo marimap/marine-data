@@ -92,6 +92,9 @@ class RemoteItem:
     parts: tuple[str, ...] = ()
     """Multipart-tar (D-D): ordered part URLs; ``fetch()`` concatenates them with
     :class:`~marinedata.adapters._http.ConcatReader` instead of using ``url`` alone."""
+    meta: tuple[tuple[str, str], ...] = ()
+    """Per-item provenance as sorted ``(name, value)`` pairs (licence, licence_url, citation,
+    dataset_id ... from the provider's API). Never a credential."""
 
 
 class NoStageableItems(RuntimeError):
@@ -321,6 +324,7 @@ class BaseAdapter:
 def make_adapter(name: str, params: Mapping[str, Any]) -> BaseAdapter:
     from .bucket import BucketAdapter
     from .csiro_dap import CsiroDapAdapter
+    from .dataverse import DataverseAdapter
     from .fathomnet import FathomNetAdapter
     from .figshare import FigshareAdapter
     from .gbif import GbifOccurrenceMediaAdapter
@@ -339,16 +343,19 @@ def make_adapter(name: str, params: Mapping[str, Any]) -> BaseAdapter:
     from .treeoflife import HFMemberFilterAdapter
     from .web import HttpAdapter
     from .wikimedia import CommonsAdapter
+    from .zenodo_records import ZenodoRecordsAdapter
 
     table: dict[str, type[BaseAdapter]] = {
         "hf": HFAdapter,
         "http": HttpAdapter,
         "zenodo": HttpAdapter,
+        "zenodo-records": ZenodoRecordsAdapter,  # pretrain-pool T3
         "bucket": BucketAdapter,
         "csiro_dap": CsiroDapAdapter,
         "github": GitHubAdapter,
         "fathomnet": FathomNetAdapter,
         "figshare": FigshareAdapter,
+        "dataverse": DataverseAdapter,  # r2a (D11)
         "pangaea": PangaeaAdapter,
         "pangaea-series": PangaeaSeriesAdapter,  # WP-6j
         "http-index": HttpIndexAdapter,

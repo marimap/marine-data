@@ -24,6 +24,7 @@ from string import Template
 import yaml
 
 from .card_fields import config_doc
+from .pool_prev_shards import real_and_stub_shards, shard_bytes
 
 SPLITS = ("train", "validation", "test")
 SPLIT_ALIAS = {"val": "validation", "valid": "validation", "probe": "validation"}
@@ -150,7 +151,7 @@ def facts_from_build(build_dir: Path) -> dict:
     data = Path(build_dir) / "data"
     configs: dict[str, dict] = {}
     for folder in sorted(p for p in data.iterdir() if p.is_dir()) if data.is_dir() else ():
-        files = sorted(folder.glob("*.parquet"))
+        files = real_and_stub_shards(build_dir, folder.name)
         if not files:
             continue
         features, splits, counts = None, {}, {}
@@ -162,7 +163,7 @@ def facts_from_build(build_dir: Path) -> dict:
             features = features or arrow_features(shard.schema_arrow)
             entry = splits.setdefault(split, {"num_examples": 0, "num_bytes": 0, "prefix": prefix})
             entry["num_examples"] += shard.metadata.num_rows
-            entry["num_bytes"] += path.stat().st_size
+            entry["num_bytes"] += shard_bytes(path)
             column = next((c for c in SOURCE_COLUMNS if c in names), None)
             for value in shard.read(columns=[column]).column(0).to_pylist() if column else ():
                 for sid in str(value).split(","):

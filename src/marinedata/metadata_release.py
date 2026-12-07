@@ -141,6 +141,34 @@ REQUIRED_NULL_REASONS = {
 }
 
 
+def require_metadata_inputs(
+    quality: object, meow: object = None, *, allow_null: bool = False, need_meow: bool = False
+) -> dict[str, str]:
+    """Refuse a ``metadata`` build that would silently emit all-NULL ``q_*`` (no ``--quality``) or,
+    with ``need_meow`` (``release build --v11``), all-NULL ``meow_*`` (no ``--meow``), unless
+    ``allow_null`` (``--allow-null-quality``). Returns the summary fields to record. One rule for
+    ``hf_export`` (v1.0 path) and ``release build --v11``."""
+    missing = [
+        (flag, what)
+        for flag, what, given, needed in (
+            ("--quality <quality.parquet>", "every q_* column is NULL", quality, True),
+            ("--meow <meow.geojson>", "every meow_* column is NULL", meow, need_meow),
+        )
+        if needed and given is None
+    ]
+    if missing and not allow_null:
+        raise SystemExit(
+            "metadata config needs "
+            + " and ".join(f"{flag} (else {what})" for flag, what in missing)
+            + "; pass --allow-null-quality to build it anyway"
+        )
+    none = "none (--allow-null-quality)"
+    out = {"metadata_quality": str(quality) if quality is not None else none}
+    if need_meow:
+        out["metadata_meow"] = str(meow) if meow is not None else none
+    return out
+
+
 class MetadataBuildError(Exception):
     """The metadata rows could not be built faithfully from the release + registry."""
 

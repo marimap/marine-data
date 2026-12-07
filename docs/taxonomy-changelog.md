@@ -1,5 +1,32 @@
 # Taxonomy changelog
 
+## 4.1.0 - 2026-11-12
+
+MINOR, additive (mds-pool a1): nothing moved, nothing was removed (`marinedata taxonomy diff 4.0.0 4.1.0`).
+
+- Edges +36: the `seatizen-36` crosswalk (Zenodo 12819157, WIO held-out set), wired as `loader.crosswalk_id` of
+  `seatizen-seg`. Four categories (Scrap, Human object, Trample, Useless) are deliberate 255s with reasons; they are the
+  documented `coverage_exceptions` entry for `seatizen-seg` (32/36 = 89 % by label type; the global 95 % floor is unchanged).
+- Vocabulary `vocab/seatizen-seg.tsv` added (36 labels, type counts).
+- Frozen as `registry/taxonomy/releases/4.1.0.json`; `4.0.0.json` is untouched.
+
+## 4.0.0 - 2026-11-12
+
+MAJOR (edge retargets), marine-data label fixes L2 and L12: 0 nodes added or removed, 3 `coralscapes-39` edges changed
+(`marinedata taxonomy diff 3.1.0 4.0.0`).
+
+- `other coral alive` and `other coral bleached`: `HC` -> `CNIDARIA` (condition kept: HEALTHY, BLEACHED). Upstream
+  (EPFL-ECEO/coralscapes) says both include soft coral; a V1/V2 twin comparison puts about 41 % of V1 "other coral alive"
+  pixels at soft coral. `CNIDARIA` is the nearest common parent of `HC` and `SC` in rs-benthic-v1 (no node added), so
+  `benthic-coarse` abstains (255) and `coral-binary` counts them as `CORAL` by a source override. `coralscapes-95` (V2)
+  has its own soft-coral classes, so its "other coral ..." edges stay `HC`.
+- `background`: `exact` -> `approximate` (upstream: too far away or too blurry to classify; includes the water surface).
+  The target is still `WC`, so no scheme output moves.
+- Label schemes, not taxonomy: `benthic-coarse` gets `ignore_nodes: [FISH]` (fish are 255, not `OTHER_FAUNA`, L11); the
+  `unknown hard substrate` rationale is corrected (rocks, decomposed skeletons, structures; not octocorals).
+- Frozen as `registry/taxonomy/releases/4.0.0.json`; `3.1.0.json` is untouched, so rows stamped 3.1.0 (and the frozen
+  `coral-masks` `class_map.coarse`) keep resolving against their own release. `ignore_nodes` never applies to that check.
+
 ## 3.1.0 - 2026-10-29
 
 MINOR, additive (marine-data v1.2.0, Coralscapes V2): nothing moved, nothing was removed.

@@ -6,7 +6,8 @@
 # the LUTs.
 #
 # Label policy for joint training (docs/LABELS.md, "Label policy"). The schemes deviate from the
-# registry's published `coarse` column in exactly two ways, both listed here and pinned by tests:
+# registry's published `coarse` column in exactly two ways (plus `ignore_nodes`, which `registry_class` never
+# applies), all listed here and pinned by tests:
 #   * `default_exclude_conditions`: labels whose crosswalk condition is under these (aliases below)
 #     go to 255 unless the caller passes `exclude_conditions=` (an explicit () restores the registry).
 #   * `source_overrides`: source -> native label -> class; `null` = 255. Registry tasks and
@@ -30,13 +31,15 @@ schemes:
       The registry's six-class benthic cover task. Native label -> crosswalk taxon -> task class
       (finer nodes roll up; a node coarser than every class, or outside them, is 255).
     task: benthic-coarse        # classes + order come from registry/tasks/benthic.yaml
+    ignore_nodes: [FISH]        # L11: fish are not benthos -> 255, not OTHER_FAUNA
     default_exclude_conditions: [dead]   # D1: dead coral (and dead clam) -> 255; bleached stays HC
     source_overrides:
       coralscapes:
-        unknown hard substrate: null     # D2: rock mixed with octocorals: neither ABIOTIC nor NOT_CORAL
+        unknown hard substrate: null     # D2: rocks, decomposed skeletons and structures: neither ABIOTIC nor NOT_CORAL
         sponge: OTHER_FAUNA              # D3: crosswalk node SP (PORIFERA) is coarser than every class
         anemone: OTHER_FAUNA             # D3: crosswalk node ANEM (CNIDARIA) is coarser than every class
         algae covered substrate: ALGAE   # D3: crosswalk DCA is a transition node; turf on dead substrate
+        # "other coral alive/bleached" are CNIDARIA in the crosswalk (they include soft coral): no override, they abstain (255)
       coralscapes-v2:                    # v1.2.0: the same four decisions, under V2's names
         hard substrate: null             # D2: V2's name for V1 "unknown hard substrate" (unmappable)
         sponge: OTHER_FAUNA              # D3
@@ -64,7 +67,9 @@ schemes:
     default_exclude_conditions: [dead]   # D1: dead coral (and dead clam) -> 255; bleached stays CORAL
     source_overrides:           # source -> native label -> class (null = 255), see the header
       coralscapes:
-        unknown hard substrate: null     # D2: rock mixed with octocorals: neither CORAL nor NOT_CORAL
+        unknown hard substrate: null     # D2: rocks, decomposed skeletons and structures: neither CORAL nor NOT_CORAL
+        other coral alive: CORAL         # L2: crosswalk CNIDARIA (includes soft coral); coral either way
+        other coral bleached: CORAL      # L2: as above; bleached stays CORAL (D1 only drops dead)
       coralscapes-v2:
         hard substrate: null     # D2, as V1: V2's name for "unknown hard substrate"
       coralseg-ucsd-mosaics:

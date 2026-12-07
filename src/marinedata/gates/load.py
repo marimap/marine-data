@@ -71,6 +71,27 @@ def _footer_rows(paths) -> int:
     return sum(pq.ParquetFile(p).metadata.num_rows for p in paths)
 
 
+def _stream_stub_rows(build_dir: Path, counts: Counter, fail) -> None:
+    """Shards held only as stubs have no local bytes: stream one row of the first stub shard of
+    each Hub tag from the Hub and check it hashes to its ``image_sha256``."""
+    from .. import pool_prev_shards as ps
+
+    manifest = ps.read_manifest(build_dir)
+    first: dict[str, str] = {}
+    for name, pin in sorted(ps.entries(build_dir).items()):
+        first.setdefault(str(pin["tag"]), name)
+    for tag, name in sorted(first.items()):
+        try:
+            ps.stream_one_row(manifest["repo_id"], tag, manifest["config"], name)
+            counts["stub_shard_rows_streamed"] += 1
+        except Exception as exc:
+            fail(
+                "stub_shard_unreadable",
+                f"{manifest.get('config')}/{name}@{tag}",
+                f"{type(exc).__name__}: {str(exc)[:160]}",
+            )
+
+
 def run_load_gate(
     build_dir: Path,
     *,
@@ -195,6 +216,7 @@ def run_load_gate(
             if not read and _footer_rows(item.splits[split]):
                 fail("empty_split", where, "datasets returned no rows")
 
+    _stream_stub_rows(build_dir, counts, fail)
     frozen_prior = prior.configs if prior is not None else frozenset()
     if (
         plan
