@@ -12,11 +12,11 @@ The project has two parts:
 - **The registry and tooling** (`src/marinedata`, `registry/`): per-source licence tiers, access rules, label
   crosswalks, dataloaders, a dataset builder and a release pipeline. The registry lists 253 sources and defines 26
   capabilities.
-- **The published datasets** on Hugging Face: [`reefsupport/marine-data`](https://huggingface.co/datasets/reefsupport/marine-data),
+- **The published datasets** on Hugging Face: [`marimap/marine-data`](https://huggingface.co/datasets/marimap/marine-data),
   images with masks, boxes or labels in 16 configs (58,803 rows in the four v1.0 configs; the unified `images` config
   holds 34,794 images), each row carrying its own `licence` and `attribution` fields.
 
-This is metadata, not legal advice. Tier assignments record Reef Support's reading of primary sources, cited per entry,
+This is metadata, not legal advice. Tier assignments record MariMap's reading of primary sources, cited per entry,
 and are a starting point for your own review. See [`docs/LEGAL.md`](docs/LEGAL.md).
 
 ## Published datasets
@@ -29,10 +29,10 @@ upstream splits dominate, no nominal ratio describes v1.0. The measured train/va
 
 | Config | Task | Images | Sources |
 |---|---|---|---|
-| [`coral-masks`](https://huggingface.co/datasets/reefsupport/marine-data/viewer/coral-masks) | Benthic semantic segmentation | 5,997 | Coralscapes, Reef Support benthic surveys, Seaview imagery with Reef Support masks |
-| [`scene-masks`](https://huggingface.co/datasets/reefsupport/marine-data/viewer/scene-masks) | Underwater scene semantic segmentation | 1,598 | SUIM |
-| [`instance-masks`](https://huggingface.co/datasets/reefsupport/marine-data/viewer/instance-masks) | Underwater instance segmentation | 25,296 | UIIS, UIIS10K, USIS10K |
-| [`fish-boxes`](https://huggingface.co/datasets/reefsupport/marine-data/viewer/fish-boxes) | Object detection (fish and fauna boxes) | 25,912 | UIIS, UIIS10K, USIS10K, Roboflow Aquarium Dataset |
+| [`coral-masks`](https://huggingface.co/datasets/marimap/marine-data/viewer/coral-masks) | Benthic semantic segmentation | 5,997 | Coralscapes, MariMap benthic surveys, Seaview imagery with MariMap masks |
+| [`scene-masks`](https://huggingface.co/datasets/marimap/marine-data/viewer/scene-masks) | Underwater scene semantic segmentation | 1,598 | SUIM |
+| [`instance-masks`](https://huggingface.co/datasets/marimap/marine-data/viewer/instance-masks) | Underwater instance segmentation | 25,296 | UIIS, UIIS10K, USIS10K |
+| [`fish-boxes`](https://huggingface.co/datasets/marimap/marine-data/viewer/fish-boxes) | Object detection (fish and fauna boxes) | 25,912 | UIIS, UIIS10K, USIS10K, Roboflow Aquarium Dataset |
 
 Every config loads the same way; only the config name changes. Splits are `train`, `validation` and `test`.
 
@@ -62,10 +62,10 @@ All 16 configs of the current release (v1.2.0). Row counts are over all splits. 
 
 | Config | Call | Download |
 |---|---|---|
-| `coral-masks` | `load_dataset("reefsupport/marine-data", "coral-masks", split="train")` | 12.6 GB |
-| `scene-masks` | `load_dataset("reefsupport/marine-data", "scene-masks", split="train")` | 0.2 GB |
-| `instance-masks` | `load_dataset("reefsupport/marine-data", "instance-masks", split="train")` | 1.4 GB |
-| `fish-boxes` | `load_dataset("reefsupport/marine-data", "fish-boxes", split="train")` | 1.4 GB |
+| `coral-masks` | `load_dataset("marimap/marine-data", "coral-masks", split="train")` | 12.6 GB |
+| `scene-masks` | `load_dataset("marimap/marine-data", "scene-masks", split="train")` | 0.2 GB |
+| `instance-masks` | `load_dataset("marimap/marine-data", "instance-masks", split="train")` | 1.4 GB |
+| `fish-boxes` | `load_dataset("marimap/marine-data", "fish-boxes", split="train")` | 1.4 GB |
 
 Load a config with the `datasets` library, in one of three ways.
 
@@ -74,7 +74,7 @@ Quick look in a notebook: stream the split and read the first row.
 ```python
 from datasets import load_dataset
 
-stream = load_dataset("reefsupport/marine-data", "coral-masks", split="train", streaming=True)
+stream = load_dataset("marimap/marine-data", "coral-masks", split="train", streaming=True)
 row = next(iter(stream))
 print(row["licence"], row["attribution"])
 ```
@@ -85,7 +85,7 @@ to try the pipeline first, use `scene-masks` (0.2 GB) or the one-source form bel
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("reefsupport/marine-data", "coral-masks", split="train")
+ds = load_dataset("marimap/marine-data", "coral-masks", split="train")
 ```
 
 One source only: download just that source's shards (file names are `<split>-<source>-<n>-of-<total>.parquet`).
@@ -94,7 +94,7 @@ One source only: download just that source's shards (file names are `<split>-<so
 from datasets import load_dataset
 
 ds = load_dataset(
-    "reefsupport/marine-data",
+    "marimap/marine-data",
     "coral-masks",
     split="train",
     data_files={"train": "data/coral-masks/train-reef-support-seaview-labels-*.parquet"},
@@ -117,13 +117,13 @@ Licences differ per source. Keep the `attribution` column when you share or publ
 Requires Python 3.10 or newer and git. The package is not on PyPI; install the v1.2.0 release from GitHub:
 
 ```bash
-pip install "marinedata[hf] @ git+https://github.com/reefsupport/marine-data@v1.2.0"
+pip install "marinedata[hf] @ git+https://github.com/marimap/marine-data@v1.2.0"
 ```
 
 To work on the code, clone the release and install it in editable mode:
 
 ```bash
-git clone --branch v1.2.0 https://github.com/reefsupport/marine-data
+git clone --branch v1.2.0 https://github.com/marimap/marine-data
 cd marine-data
 uv venv && uv pip install -e ".[dev]"
 ```
@@ -167,7 +167,7 @@ needs the `hf` extra (`uv pip install -e ".[hf]"`), which adds `datasets` and Pi
 from datasets import load_dataset
 from marinedata import labels
 
-stream = load_dataset("reefsupport/marine-data", "coral-masks", split="train", streaming=True)
+stream = load_dataset("marimap/marine-data", "coral-masks", split="train", streaming=True)
 row = labels.remap_row(
     next(iter(stream)), "benthic-coarse", taxonomy_version="2.9.0"
 )  # adds `label`, an HxW uint8 array
@@ -186,7 +186,7 @@ rows to `remap_row` the same way:
 from datasets import load_dataset
 from marinedata import labels
 
-ds = load_dataset("reefsupport/marine-data", "scene-masks", split="train")
+ds = load_dataset("marimap/marine-data", "scene-masks", split="train")
 row = labels.remap_row(ds[0], "scene", taxonomy_version="2.9.0")
 ```
 
@@ -195,7 +195,7 @@ from datasets import load_dataset
 from marinedata import labels
 
 ds = load_dataset(
-    "reefsupport/marine-data",
+    "marimap/marine-data",
     "coral-masks",
     split="train",
     data_files={"train": "data/coral-masks/train-reef-support-seaview-labels-*.parquet"},
@@ -209,7 +209,7 @@ The other configs use the `scene` scheme. `scene-masks` rows work with `remap_ro
 from datasets import load_dataset
 from marinedata import labels
 
-stream = load_dataset("reefsupport/marine-data", "scene-masks", split="train", streaming=True)
+stream = load_dataset("marimap/marine-data", "scene-masks", split="train", streaming=True)
 row = labels.remap_row(next(iter(stream)), "scene", taxonomy_version="2.9.0")
 names = labels.class_names("scene")
 present = sorted({int(v) for v in row["label"].ravel()} - {labels.IGNORE_INDEX})
@@ -223,7 +223,7 @@ print(row["source"], [names[i] for i in present])
 from datasets import load_dataset
 from marinedata import labels
 
-stream = load_dataset("reefsupport/marine-data", "instance-masks", split="train", streaming=True)
+stream = load_dataset("marimap/marine-data", "instance-masks", split="train", streaming=True)
 row = next(iter(stream))
 ids = [labels.map_label(row["source"], inst["label_native"], "scene") for inst in row["instances"]]
 print(row["source"], ids)
@@ -235,7 +235,7 @@ print(row["source"], ids)
 from datasets import load_dataset
 from marinedata import labels
 
-stream = load_dataset("reefsupport/marine-data", "fish-boxes", split="train", streaming=True)
+stream = load_dataset("marimap/marine-data", "fish-boxes", split="train", streaming=True)
 row = next(iter(stream))
 ids = [labels.map_label(row["source_id"], box["label"], "scene") for box in row["boxes"]]
 print(row["source_id"], ids)
@@ -431,18 +431,18 @@ the `licence` and `attribution` columns of every published row. The sources of v
 | Source | What is included | Licence | Required attribution |
 |---|---|---|---|
 | [Coralscapes](https://huggingface.co/datasets/EPFL-ECEO/coralscapes) | `coral-masks`: 2,075 images | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | Sauder et al. 2025; keep the licence text and note changes (Parquet re-encoding, class map) |
-| Reef Support benthic surveys | `coral-masks`: 1,226 images | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Reef Support, https://reef.support |
-| [Seaview survey photographs](https://doi.org/10.14264/UQL.2019.930) with Reef Support masks | `coral-masks`: 2,696 images | Images [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); masks CC BY 4.0 | Images: González-Rivero et al., University of Queensland, doi:10.14264/UQL.2019.930. Masks: Reef Support |
+| MariMap benthic surveys | `coral-masks`: 1,226 images | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | MariMap, https://marimap.com |
+| [Seaview survey photographs](https://doi.org/10.14264/UQL.2019.930) with MariMap masks | `coral-masks`: 2,696 images | Images [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); masks CC BY 4.0 | Images: González-Rivero et al., University of Queensland, doi:10.14264/UQL.2019.930. Masks: MariMap |
 | [SUIM](https://github.com/IRVLab/SUIM) | `scene-masks`: 1,598 images | [MIT](https://opensource.org/license/mit) | Islam et al. 2020; Copyright (c) 2020 Md Jahidul Islam |
 | UIIS, UIIS10K, USIS10K | `instance-masks`: 25,296 images; part of `fish-boxes` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), as distributed by the authors | Lian et al. 2023; Li et al. 2025; Lian et al. 2024 |
 | [Roboflow Aquarium Dataset](https://public.roboflow.com/object-detection/aquarium) | `fish-boxes`: 637 images | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Roboflow, Aquarium Dataset, 2020 |
-| Reef Support bleaching masks (Tayrona) | `bleaching`, `condition-masks` (635 rasters) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Reef Support, https://reef.support |
+| MariMap bleaching masks (Tayrona) | `bleaching`, `condition-masks` (635 rasters) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | MariMap, https://marimap.com |
 | [Coralscapes V2](https://huggingface.co/datasets/josauder/coralscapesV2) | `semseg`, `instances`, `images`, `metadata`: 2,427 images | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | Sauder et al. 2026 (arXiv:2609.12826); keep the licence text and note changes (Parquet re-encoding, class map) |
 
 Images in the UIIS, UIIS10K and USIS10K configurations originate from datasets distributed by their authors under the
 Apache License 2.0. The original publications state that the images were gathered from public sources and earlier
 datasets, so copyright in individual images may rest with third parties. Rights holders can request removal by opening
-an [issue](https://github.com/reefsupport/marine-data/issues) or through the [contact page](https://www.reef.support/contact). The
+an [issue](https://github.com/marimap/marine-data/issues) or through the [contact page](https://marimap.com). The
 [takedown procedure](SECURITY.md#takedown-requests) says what to include and what happens next.
 
 Sources whose terms forbid redistribution are not part of the published datasets. The registry still records
@@ -463,21 +463,21 @@ them, so that their status is visible and gated.
 Machine-readable metadata is in [`CITATION.cff`](CITATION.cff). To cite the release and the software:
 
 ```bibtex
-@misc{reefsupport2026marinedata,
-  title        = {Reef Support Marine Data},
-  author       = {{Reef Support}},
+@misc{marimap2026marinedata,
+  title        = {MariMap Marine Data},
+  author       = {{MariMap}},
   year         = {2026},
   version      = {1.2.0},
-  howpublished = {\url{https://huggingface.co/datasets/reefsupport/marine-data}},
+  howpublished = {\url{https://huggingface.co/datasets/marimap/marine-data}},
   note         = {v1.2.0 (November 2026). Licences are set per source; see the dataset card.}
 }
 
-@software{reefsupport2026marinedatacode,
+@software{marimap2026marinedatacode,
   title   = {marine-data: a licence-aware registry and dataloaders for marine datasets},
-  author  = {{Reef Support}},
+  author  = {{MariMap}},
   year    = {2026},
   version = {1.2.0},
-  url     = {https://github.com/reefsupport/marine-data},
+  url     = {https://github.com/marimap/marine-data},
   license = {Apache-2.0}
 }
 ```
@@ -563,14 +563,14 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and [`CHANGELOG.md`](C
 ## Contact
 
 Questions, corrections to a licence entry and removal requests: open an
-[issue](https://github.com/reefsupport/marine-data/issues) or use the [contact page](https://www.reef.support/contact).
+[issue](https://github.com/marimap/marine-data/issues) or use the [contact page](https://marimap.com).
 
 - Problems with the data: the issue forms for a
-  [label error](https://github.com/reefsupport/marine-data/issues/new?template=label_error.yml), a
-  [licence question](https://github.com/reefsupport/marine-data/issues/new?template=licence_question.yml) or a
-  [new source](https://github.com/reefsupport/marine-data/issues/new?template=new_source.yml).
+  [label error](https://github.com/marimap/marine-data/issues/new?template=label_error.yml), a
+  [licence question](https://github.com/marimap/marine-data/issues/new?template=licence_question.yml) or a
+  [new source](https://github.com/marimap/marine-data/issues/new?template=new_source.yml).
 - Rights holders and people who appear in an image: the [takedown procedure](SECURITY.md#takedown-requests).
 - Vulnerabilities and personal data: report privately, see [`SECURITY.md`](SECURITY.md).
 - Conduct: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-Built by [Reef Support](https://reef.support).
+Built by [MariMap](https://marimap.com).

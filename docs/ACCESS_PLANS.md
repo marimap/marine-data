@@ -99,7 +99,7 @@ Routes A–E each unlock a few sources. This one unlocks **all permissive source
 once**, and it is the only route that scales.
 
 For CC-BY, CC0 and public-domain sources we may lawfully redistribute a ~100-item
-sample. Publishing those to a `reefsupport/marine-data-samples` HuggingFace repo makes
+sample. Publishing those to a `marimap/marine-data-samples` HuggingFace repo makes
 every one of them CI-verifiable regardless of how awkward its origin is, and it survives
 upstream outages — the CoralVQA failure is a datasets-server bug we cannot fix from here.
 

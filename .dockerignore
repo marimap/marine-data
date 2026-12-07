@@ -20,10 +20,7 @@ __pycache__/
 LINEAGE.json
 .env
 .env.*
-.claude/
-CLAUDE.md
-AGENTS.md
-.cursor/
-.cursorrules
-.aider*
-copilot-*
+# Root dotfiles and notes are not part of the image; README.md is copied explicitly.
+.*
+*.md
+!README.md

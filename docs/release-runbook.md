@@ -1,7 +1,7 @@
 # Release runbook: the command list (per flavour)
 
 Group near-duplicates first, then generate ONE global split map from those groups, then build each flavour from it (`open` ->
-`reefsupport/marine-data`). Where several flavours are built, an image or
+`marimap/marine-data`). Where several flavours are built, an image or
 near-dup group must have the same split in every flavour. Dry runs always pass `--local-only` (no
 pinned-tree fetch). Nothing here uploads except step 9 with `--go`.
 
@@ -214,9 +214,9 @@ commit (the `v1.0` tag keeps pointing at the untouched v1.0 commit):
 from huggingface_hub import HfApi
 
 api = HfApi()  # HF_TOKEN in the environment
-api.delete_tag("reefsupport/marine-data", tag="v1.1.0", repo_type="dataset")
+api.delete_tag("marimap/marine-data", tag="v1.1.0", repo_type="dataset")
 api.upload_folder(
-    repo_id="reefsupport/marine-data",
+    repo_id="marimap/marine-data",
     repo_type="dataset",
     folder_path="<checkout of the v1.0 tag>",
     delete_patterns=["*"],
